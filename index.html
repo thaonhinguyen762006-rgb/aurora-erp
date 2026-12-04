@@ -303,7 +303,9 @@
                 </div>
 
                 <!-- Right: Master Data Form -->
-                <div class="lg:col-span-7 bg-white rounded-xl border border-[#FBCFE8] shadow-sm overflow-hidden">
+                <div class="lg:col-span-7 space-y-3">
+                  <div id="tab1LiveAlertBox" class="hidden rounded-xl p-3.5 text-xs border-2"></div>
+                  <div class="bg-white rounded-xl border border-[#FBCFE8] shadow-sm overflow-hidden">
                   <div class="px-5 py-3 bg-[#881347] text-white flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 class="text-xs font-bold uppercase">Bảng Master Data Lô hàng (Phục vụ Đối chiếu 5 File &amp; Biểu thuế)</h3>
@@ -464,6 +466,7 @@
                         <i data-lucide="cpu" class="w-4 h-4"></i><span>Xem Kết quả Đối chiếu 5 File &amp; Biểu thuế →</span>
                       </button>
                     </div>
+                  </div>
                   </div>
                 </div>
               </div>
@@ -893,11 +896,11 @@
       <!-- AI Drop File Auto-Create Panel -->
       <div id="cjAiPanel" class="p-5 pt-3 space-y-3 text-xs">
         <div id="cjDropZone" onclick="document.getElementById('cjAiFileInput').click()" class="border-2 border-dashed border-pink-300 rounded-2xl p-6 text-center bg-[#FDF2F8]/60 hover:bg-[#FCE7F3]/60 hover:border-[#DB2777] transition-all cursor-pointer">
-          <input id="cjAiFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" onchange="handleAiAutoCreateFile(event)" />
+          <input id="cjAiFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" onchange="handleAiAutoCreateFile(event)" />
           <div class="w-12 h-12 mx-auto rounded-2xl bg-white border border-pink-200 text-[#DB2777] flex items-center justify-center mb-2 shadow-xs">
             <i data-lucide="file-up" class="w-6 h-6"></i>
           </div>
-          <div class="text-sm font-extrabold text-[#881347]">Quăng file Bill (B/L), Booking (SO), SC hoặc Invoice vào đây</div>
+          <div class="text-sm font-extrabold text-[#881347]">Quăng 1 hoặc nhiều file cùng lúc (Bill, SO, SC, Invoice, PKL, EDO, C/O) vào đây</div>
           <div class="text-[11px] text-slate-600 mt-1">AI sẽ tự đọc thông tin, tự phân nhóm hàng, đặt tên Folder <strong>Mặt hàng-Số INV</strong> và tạo luôn 1 lô hàng mới kèm file này!</div>
         </div>
         <div id="cjAiStatusBox" class="hidden p-3 rounded-xl bg-pink-50 border border-pink-200 text-[#881347] font-semibold flex items-center gap-2"></div>
@@ -1928,120 +1931,271 @@
       return 'ELECTRONICS';
     }
 
+    function readFileAsBase64(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const b64 = typeof reader.result === 'string' && file.size < 12000000 ? reader.result.split(',')[1] : null;
+          resolve({
+            id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: file.name,
+            type: classifyDoc(file.name),
+            mime: resolveSafeMime(file.name, file.type),
+            size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+            _b64: b64,
+            _aiRead: false,
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function extractSingleDocWithAI(doc, memoryContext) {
+      const promptText = `You are Aurora Financials Logistics AI. Carefully read EVERY page and table of this SINGLE shipping document: "${doc.name}" (detected type: ${doc.type}).
+Determine its true document type first (INV, PKL, BL, CO_FE, AN, EDO, SC, LCC, or OTHER), then extract ONLY fields actually printed on THIS document (do NOT invent or guess values from other documents). Return ONLY valid JSON with these exact keys:
+{
+  "docType": "INV | PKL | BL | CO_FE | AN | EDO | SC | LCC | OTHER",
+  "customer": "short product name in Vietnamese/English if visible, else ''",
+  "invNo": "invoice number if printed, else ''",
+  "origin": "port of loading / country of origin if printed, else ''",
+  "pod": "port of discharge if printed, else ''",
+  "incoterms": "EXW | FOB | C&F | CIF | DDP | ''",
+  "hsCode": "8-digit or 6-digit HS code if printed, else ''",
+  "blNo": "Bill of Lading number if printed, else ''",
+  "vessel": "vessel name & voyage if printed, else ''",
+  "contNo": "container number(s) & type if printed, else ''",
+  "sealNo": "seal number(s) if printed, else ''",
+  "etd": "YYYY-MM-DD onboard/sailing date if printed, else ''",
+  "eta": "YYYY-MM-DD arrival date if printed, else ''",
+  "qtySc": 0,
+  "qtyInv": 0,
+  "qtyPkl": 0,
+  "qtyBl": 0,
+  "gwPkl": 0,
+  "gwBl": 0,
+  "gwEdo": 0,
+  "netWeight": 0,
+  "valSc": 0,
+  "valInv": 0,
+  "shipper": "Shipper/Exporter name if printed on B/L or C/O, else ''",
+  "seller": "Seller/Beneficiary name if printed on Invoice or SC, else ''",
+  "coHasThirdParty": false,
+  "coIssuedRetroactively": false,
+  "coValidSignature": false
+}
+Rules:
+- If this is an Invoice (INV): fill invNo, qtyInv, valInv, incoterms, seller, customer, hsCode.
+- If this is a Packing List (PKL): fill qtyPkl, gwPkl, netWeight.
+- If this is a Bill of Lading (BL): fill blNo, shipper, vessel, contNo, sealNo, etd, origin, pod, qtyBl, gwBl.
+- If this is an Arrival Notice (AN) or EDO: fill eta, blNo, vessel, contNo, sealNo, gwEdo, pod.
+- If this is a C/O Form E (CO_FE): fill hsCode, vessel, etd, origin, shipper, coHasThirdParty (true if box 13 Third Party Invoicing is ticked), coIssuedRetroactively (true if ticked), coValidSignature (true if stamped & signed).
+- If this is a Sales Contract / PO (SC): fill qtySc, valSc, incoterms, seller.
+Aurora Memory:\n${memoryContext}`;
+
+      const raw = await callGeminiApi([
+        { text: promptText },
+        { inline_data: { mime_type: doc.mime, data: doc._b64 } },
+      ], true);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) return null;
+      return JSON.parse(match[0]);
+    }
+
+    function renderTab1LiveAlert(job) {
+      const box = document.getElementById('tab1LiveAlertBox');
+      if (!box || !job) return;
+      const checks = compute5FileChecks(job);
+      const errors = checks.filter((c) => c.status === 'error');
+      const conflicts = (job.aiConflicts || []);
+      const missing = [];
+      const m = job.masterData;
+      if (!isIntangibleJob(job)) {
+        if (!m.blNo) missing.push('Số B/L gốc');
+        if (!m.contNo || !m.sealNo) missing.push('Số Cont / Seal');
+        if (!getEffectiveEta(job)) missing.push('Ngày ETA');
+        if (!m.qtyInv && !m.qtyBl) missing.push('Số lượng hàng');
+        if (!m.gwPkl && !m.gwBl) missing.push('Gross Weight');
+      }
+
+      if (!errors.length && !conflicts.length && !missing.length) {
+        box.className = 'rounded-xl p-3.5 text-xs border-2 bg-emerald-50 border-emerald-300 text-emerald-900';
+        box.innerHTML = `<div class="font-extrabold">✓ ĐỐI CHIẾU CHÉO KHỚP 100%: Toàn bộ chứng từ hiện tại đã khớp số lượng, khối lượng, trị giá và đầy đủ thông tin!</div>`;
+        return;
+      }
+
+      if (errors.length || conflicts.length) {
+        box.className = 'rounded-xl p-3.5 text-xs border-2 bg-red-50 border-red-400 text-red-900 space-y-1.5';
+        box.innerHTML = `
+          <div class="font-black text-red-700 uppercase flex items-center justify-between gap-2">
+            <span>⚠ PHÁT HIỆN SAI LỆCH GIỮA CÁC CHỨNG TỪ (${errors.length + conflicts.length} điểm)!</span>
+            <button type="button" onclick="openMessageModal('discrepancy', 'en')" class="px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-bold">Báo đối tác (VN/EN)</button>
+          </div>
+          ${errors.map((e) => `<div>• <strong>${esc(e.title)}:</strong> ${esc(e.detail)}</div>`).join('')}
+          ${conflicts.map((c) => `<div>• <strong>Xung đột file ${esc(c.file)}:</strong> ${esc(c.msg)}</div>`).join('')}
+          ${missing.length ? `<div class="pt-1 text-amber-800 font-semibold">Thông tin còn thiếu (cần up thêm file): ${esc(missing.join(', '))}</div>` : ''}
+        `;
+        return;
+      }
+
+      box.className = 'rounded-xl p-3.5 text-xs border-2 bg-amber-50 border-amber-300 text-amber-900';
+      box.innerHTML = `<div class="font-bold">ℹ Đã điền từ chứng từ hiện có — Còn thiếu: <span class="text-[#DB2777]">${esc(missing.join(', '))}</span> (kéo thả thêm file còn thiếu vào bên trái để AI tự đọc &amp; điền tiếp).</div>`;
+    }
+
+    function mergeExtractedIntoJob(job, parsedList) {
+      const m = job.masterData;
+      const strFields = ['origin', 'pod', 'incoterms', 'hsCode', 'blNo', 'vessel', 'contNo', 'sealNo', 'etd', 'eta', 'shipper', 'seller'];
+      const numFields = ['qtySc', 'qtyInv', 'qtyPkl', 'qtyBl', 'gwPkl', 'gwBl', 'gwEdo', 'netWeight', 'valSc', 'valInv'];
+
+      parsedList.forEach(({ doc, data }) => {
+        if (!data) return;
+        // Update detected doc type accurately from AI reading
+        const typeMap = {
+          INV: 'Invoice', PKL: 'Packing List (PKL)', BL: 'B/L gốc',
+          CO_FE: 'C/O Form E', AN: 'Arrival Notice (AN)', EDO: 'EDO', SC: 'SC / PO', LCC: 'Hóa đơn LCC'
+        };
+        if (data.docType && typeMap[data.docType]) {
+          doc.type = typeMap[data.docType];
+        }
+        if (doc.type === 'Invoice') job.gate10Docs.inv = true;
+        if (doc.type === 'Packing List (PKL)') job.gate10Docs.pkl = true;
+        if (doc.type === 'Arrival Notice (AN)') job.gate10Docs.an = true;
+        if (doc.type === 'Hóa đơn LCC') job.gate10Docs.lcc = true;
+        if (doc.type === 'B/L gốc') job.stepsDone[2] = true;
+        if (doc.type === 'Arrival Notice (AN)') job.stepsDone[8] = true;
+
+        if (data.customer && (!job.customer || job.customer.includes('COPY') || job.customer.includes('HBL') || job.customer.includes('IV') || job.customer.length > 26)) {
+          job.customer = String(data.customer);
+        }
+        if (data.invNo && !job.invNo) job.invNo = String(data.invNo);
+
+        if (!Array.isArray(job.aiConflicts)) job.aiConflicts = [];
+        strFields.forEach((f) => {
+          const val = data[f];
+          if (val !== null && val !== undefined && String(val).trim() !== '') {
+            const cleanVal = String(val).trim();
+            if (f === 'blNo' && m.blNo && m.blNo.toUpperCase() !== cleanVal.toUpperCase()) {
+              job.aiConflicts.push({ file: doc.name, msg: `Số B/L trên file mới (${cleanVal}) khác với số B/L đã có (${m.blNo}).` });
+              return;
+            }
+            if (f === 'incoterms' && m.incoterms && m.incoterms !== cleanVal && doc.type !== 'B/L gốc') {
+              job.aiConflicts.push({ file: doc.name, msg: `Incoterms (${cleanVal}) khác với điều kiện đã lưu (${m.incoterms}).` });
+            }
+            if (f === 'hsCode' && m.hsCode && m.hsCode.replace(/\./g, '').slice(0, 6) !== cleanVal.replace(/\./g, '').slice(0, 6)) {
+              job.aiConflicts.push({ file: doc.name, msg: `Mã HS (${cleanVal}) khác với mã HS trước đó (${m.hsCode}).` });
+            }
+            if (f === 'hsCode' && m.hsCode && m.hsCode.length >= cleanVal.length) return;
+            if (!m[f]) m[f] = cleanVal;
+          }
+        });
+        numFields.forEach((f) => {
+          const num = Number(data[f]);
+          if (!isNaN(num) && num > 0) {
+            m[f] = num;
+          }
+        });
+
+        // Auto-evaluate C/O Form E checks if CO_FE was read
+        if (data.docType === 'CO_FE') {
+          if (m.hsCode) job.coChecks.co_hs = true;
+          if (m.gwPkl > 0 || m.gwBl > 0) job.coChecks.co_gw = true;
+          if (m.valInv > 0) job.coChecks.co_fob = true;
+          if (data.coHasThirdParty || (m.shipper && m.seller && m.shipper.toLowerCase() === m.seller.toLowerCase())) job.coChecks.co_3rd = true;
+          if (m.vessel && m.etd) job.coChecks.co_vessel = true;
+          if (data.coValidSignature) job.coChecks.co_retro = true;
+        }
+        doc._aiRead = true;
+      });
+    }
+
     async function handleAiAutoCreateFile(event) {
-      const file = (event.target?.files || event.dataTransfer?.files || [])[0];
-      if (!file) return;
+      const fileList = Array.from(event.target?.files || event.dataTransfer?.files || []);
+      if (!fileList.length) return;
       if (event.target && 'value' in event.target) event.target.value = '';
       const statusBox = document.getElementById('cjAiStatusBox');
       statusBox.classList.remove('hidden');
-      statusBox.textContent = `Đang đọc file "${file.name}" và tự tạo Lô hàng mới...`;
+      statusBox.textContent = `Đang nạp ${fileList.length} chứng từ...`;
 
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const b64 = typeof reader.result === 'string' && file.size < 12000000 ? reader.result.split(',')[1] : null;
-        const now = new Date();
-        const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const loadedDocs = await Promise.all(fileList.map(readFileAsBase64));
+      const now = new Date();
+      const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const firstClean = loadedDocs[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const guessedCat = guessCategoryFromText(loadedDocs.map((d) => d.name).join(' '));
+      const catMeta = getCategoryMeta(guessedCat);
+      const jobNo = `AUR-${ym}-${String(state.jobs.length + 1).padStart(3, '0')}`;
 
-        // Default smart extraction from filename
-        const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        let extracted = {
-          customer: cleanName.slice(0, 32) || 'Lô hàng mới',
-          invNo: '',
-          category: guessCategoryFromText(cleanName),
-          incoterms: 'FOB',
-          origin: 'China',
-          pod: 'Cát Lái, HCM',
-          hsCode: '',
-          blNo: '', vessel: '', contNo: '', sealNo: '', etd: '', eta: '',
+      const newJob = {
+        id: `job_${Date.now()}`,
+        jobNo,
+        customer: firstClean.slice(0, 32) || 'Lô hàng mới',
+        invNo: '',
+        shipMonth: curMonth,
+        category: guessedCat,
+        regime: guessedCat === 'SOFTWARE' ? 'INTANGIBLE' : 'PENDING',
+        createdAt: nowStr(),
+        files: loadedDocs,
+        masterData: {
+          origin: 'China', pod: 'Cát Lái, HCM', incoterms: 'FOB', hsCode: catMeta.defaultHs || '',
+          blNo: '', vessel: '', contNo: '', sealNo: '', etd: '', eta: '', revisedEta: '',
+          vesselStatus: 'Đúng lịch (On Schedule)', delayNote: '',
           qtySc: 0, qtyInv: 0, qtyPkl: 0, qtyBl: 0,
           gwPkl: 0, gwBl: 0, gwEdo: 0, netWeight: 0,
           valSc: 0, valInv: 0, shipper: '', seller: '',
-        };
+        },
+        coChecks: {},
+        gate10Docs: { inv: false, pkl: false, an: false, lcc: false },
+        stepsDone: { 1: true },
+        cfoStatus: 'pending',
+        cfoApprover: '',
+        issues: [],
+        auditLog: [],
+      };
 
-        // If Gemini API Key is configured, read real PDF/Image with AI!
-        if (state.geminiApiKey && b64) {
+      const b64Docs = loadedDocs.filter((d) => d._b64);
+      if (state.geminiApiKey && b64Docs.length) {
+        const memCtx = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
+        const parsedResults = [];
+        for (let i = 0; i < b64Docs.length; i++) {
+          const doc = b64Docs[i];
+          statusBox.textContent = `AI đang đọc kỹ chứng từ ${i + 1}/${b64Docs.length}: "${doc.name}"...`;
           try {
-            statusBox.textContent = `AI Gemini đang đọc "${file.name}" để tự bóc tách toàn bộ thông tin lô hàng...`;
-            const memCtx = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
-            const promptText = `You are Aurora Financials Logistics AI. Read this shipping document (B/L, SO, Booking, SC, or Invoice) and return ONLY valid JSON with keys: customer (short product name for folder, e.g. "Giấy", "Đũa", "Máy in Godex"), invNo (invoice or PO/ref code if present), category (one of PAPER, ELECTRONICS, CHOPSTICKS, STATUE, TEXTILE, OOG_MACHINERY, SOFTWARE), incoterms (EXW/FOB/C&F/CIF/DDP), origin, pod, hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtyInv (number), qtyBl (number), gwBl (number), netWeight (number), valInv (number), shipper, seller. Leave unknown strings as "" and unknown numbers as 0. Aurora Memory:\n${memCtx}`;
-            const safeMime = resolveSafeMime(file.name, file.type);
-            const raw = await callGeminiApi([
-              { text: promptText },
-              { inline_data: { mime_type: safeMime, data: b64 } },
-            ], true);
-            const match = raw.match(/\{[\s\S]*\}/);
-            if (match) {
-              const p = JSON.parse(match[0]);
-              Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined && p[k] !== '' && p[k] !== 0) extracted[k] = p[k]; });
-            }
-          } catch (e) {
-            showToast(`${e.message} — đã tạm tạo lô hàng từ tên file kèm chứng từ gốc.`, 'error');
+            const data = await extractSingleDocWithAI(doc, memCtx);
+            parsedResults.push({ doc, data });
+          } catch (err) {
+            showToast(`Lỗi đọc "${doc.name}": ${err.message}`, 'error');
           }
         }
+        mergeExtractedIntoJob(newJob, parsedResults);
+        if (newJob.masterData.eta && /^\d{4}-\d{2}/.test(newJob.masterData.eta)) {
+          newJob.shipMonth = newJob.masterData.eta.slice(0, 7);
+        }
+        const readNames = parsedResults.filter((r) => r.data).map((r) => r.doc.type).join(', ');
+        newJob.auditLog.unshift({
+          time: nowStr(),
+          actor: state.currentUser ? `${state.currentUser.name} (${state.currentUser.code})` : 'Aurora AI',
+          message: `AI đã đọc kỹ từng file (${readNames || loadedDocs.length + ' file'}) và lọc đầy đủ Master Data.`,
+          badge: 'AI Đọc Full ✓',
+          type: 'success',
+        });
+      } else {
+        newJob.auditLog.unshift({
+          time: nowStr(),
+          actor: state.currentUser ? `${state.currentUser.name} (${state.currentUser.code})` : 'Aurora',
+          message: `Tạo lô hàng ${jobNo} kèm ${loadedDocs.length} chứng từ.`,
+          badge: 'Khởi tạo',
+          type: 'info',
+        });
+      }
 
-        const catMeta = getCategoryMeta(extracted.category);
-        const shipMonth = (extracted.eta && /^\d{4}-\d{2}/.test(extracted.eta)) ? extracted.eta.slice(0, 7) : curMonth;
-        const docType = classifyDoc(file.name);
-        const jobNo = `AUR-${ym}-${String(state.jobs.length + 1).padStart(3, '0')}`;
-
-        const newJob = {
-          id: `job_${Date.now()}`,
-          jobNo,
-          customer: extracted.customer || cleanName,
-          invNo: extracted.invNo || extracted.blNo || '',
-          shipMonth,
-          category: extracted.category,
-          regime: extracted.category === 'SOFTWARE' ? 'INTANGIBLE' : 'PENDING',
-          createdAt: nowStr(),
-          files: [{ id: `doc_${Date.now()}`, name: file.name, type: docType, mime: file.type || 'application/octet-stream', size: `${Math.max(1, Math.round(file.size / 1024))} KB`, _b64: b64 }],
-          masterData: {
-            origin: extracted.origin || 'China',
-            pod: extracted.pod || 'Cát Lái, HCM',
-            incoterms: extracted.incoterms || 'FOB',
-            hsCode: extracted.hsCode || catMeta.defaultHs || '',
-            blNo: extracted.blNo || '',
-            vessel: extracted.vessel || '',
-            contNo: extracted.contNo || '',
-            sealNo: extracted.sealNo || '',
-            etd: extracted.etd || '',
-            eta: extracted.eta || '',
-            revisedEta: '',
-            vesselStatus: 'Đúng lịch (On Schedule)',
-            delayNote: '',
-            qtySc: Number(extracted.qtySc) || 0,
-            qtyInv: Number(extracted.qtyInv) || 0,
-            qtyPkl: Number(extracted.qtyPkl) || 0,
-            qtyBl: Number(extracted.qtyBl) || 0,
-            gwPkl: Number(extracted.gwPkl) || 0,
-            gwBl: Number(extracted.gwBl) || 0,
-            gwEdo: Number(extracted.gwEdo) || 0,
-            netWeight: Number(extracted.netWeight) || 0,
-            valSc: Number(extracted.valSc) || 0,
-            valInv: Number(extracted.valInv) || 0,
-            shipper: extracted.shipper || '',
-            seller: extracted.seller || '',
-          },
-          coChecks: {},
-          gate10Docs: { inv: docType === 'Invoice', pkl: docType === 'Packing List (PKL)', an: docType === 'Arrival Notice (AN)', lcc: docType === 'Hóa đơn LCC' },
-          stepsDone: { 1: true, 2: docType === 'B/L gốc' || file.name.toLowerCase().includes('so') },
-          cfoStatus: 'pending',
-          cfoApprover: '',
-          issues: [],
-          auditLog: [{ time: nowStr(), actor: state.currentUser ? `${state.currentUser.name} (${state.currentUser.code})` : 'Aurora AI', message: `Tự động tạo lô hàng ${jobNo} từ file "${file.name}"${state.geminiApiKey ? ' (AI Gemini đọc tự động)' : ''}.`, badge: 'AI Tạo Lô ✓', type: 'success' }],
-        };
-
-        state.jobs.unshift(newJob);
-        state.activeJobId = newJob.id;
-        state.workspaceTab = 1;
-        saveJobsWithoutBinaries();
-        statusBox.classList.add('hidden');
-        closeModal('createJobModal');
-        switchSidebarView('workspace');
-        renderAll();
-        showToast(`Đã tự tạo lô hàng ${getJobFolderName(newJob)} từ file "${file.name}"!`, 'success');
-      };
-      reader.readAsDataURL(file);
+      state.jobs.unshift(newJob);
+      state.activeJobId = newJob.id;
+      state.workspaceTab = 1;
+      saveJobsWithoutBinaries();
+      statusBox.classList.add('hidden');
+      closeModal('createJobModal');
+      switchSidebarView('workspace');
+      renderAll();
+      showToast(`Đã đọc kỹ ${loadedDocs.length} chứng từ và tạo lô "${getJobFolderName(newJob)}"!`, 'success');
     }
 
     function openCreateJobModal() {
@@ -2266,7 +2420,7 @@
     function classifyDoc(name) {
       const s = name.toLowerCase();
       if (s.includes('sc') || s.includes('po') || s.includes('contract')) return 'SC / PO';
-      if (s.includes('inv')) return 'Invoice';
+      if (s.includes('inv') || /(^|[\s._0-9-])iv([\s._-]|$)/.test(s)) return 'Invoice';
       if (s.includes('pkl') || s.includes('pack')) return 'Packing List (PKL)';
       if (s.includes('edo') || s.includes('do')) return 'EDO';
       if (s.includes('bl') || s.includes('bill')) return 'B/L gốc';
@@ -2283,37 +2437,68 @@
       event.target.value = '';
     }
 
-    function addUploadedFiles(fileList) {
+    async function addUploadedFiles(fileList) {
       const job = getActiveJob();
       if (!job) return;
-      fileList.forEach((f, idx) => {
-        const type = classifyDoc(f.name);
-        const reader = new FileReader();
-        reader.onload = () => {
-          // Keep base64 in memory for optional Gemini API OCR (don't bloat localStorage with huge binaries)
-          const item = {
-            id: `doc_${Date.now()}_${idx}`,
-            name: f.name,
-            type,
-            mime: f.type || 'application/octet-stream',
-            size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-            _b64: typeof reader.result === 'string' && f.size < 12000000 ? reader.result.split(',')[1] : null,
-          };
-          job.files.push(item);
-          // Auto-tick Gate 10 docs if filename matches
-          if (type === 'Invoice') job.gate10Docs.inv = true;
-          if (type === 'Packing List (PKL)') job.gate10Docs.pkl = true;
-          if (type === 'Arrival Notice (AN)') job.gate10Docs.an = true;
-          if (type === 'Hóa đơn LCC') job.gate10Docs.lcc = true;
-          saveJobsWithoutBinaries();
-          renderUploadedDocs();
-          renderGlobalEtaWarningBanner();
-          renderPipeline16();
-        };
-        reader.readAsDataURL(f);
+      const newDocs = await Promise.all(fileList.map(readFileAsBase64));
+      newDocs.forEach((item) => {
+        job.files.push(item);
+        if (item.type === 'Invoice') job.gate10Docs.inv = true;
+        if (item.type === 'Packing List (PKL)') job.gate10Docs.pkl = true;
+        if (item.type === 'Arrival Notice (AN)') job.gate10Docs.an = true;
+        if (item.type === 'Hóa đơn LCC') job.gate10Docs.lcc = true;
       });
-      addLog(job, `Đã tải lên ${fileList.length} chứng từ mới.`, 'Tải chứng từ', 'success');
-      showToast(`Đã nạp ${fileList.length} chứng từ vào lô ${job.jobNo}.`, 'success');
+      saveJobsWithoutBinaries();
+      renderUploadedDocs();
+      renderGlobalEtaWarningBanner();
+      renderPipeline16();
+
+      const b64New = newDocs.filter((d) => d._b64);
+      if (state.geminiApiKey && b64New.length) {
+        const btn = document.getElementById('btnRunGeminiOcr');
+        if (btn) btn.disabled = true;
+        const memCtx = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
+        const parsedResults = [];
+        for (let i = 0; i < b64New.length; i++) {
+          const doc = b64New[i];
+          if (btn) btn.textContent = `Tự động đọc file mới ${i + 1}/${b64New.length}: ${doc.name}...`;
+          try {
+            const data = await extractSingleDocWithAI(doc, memCtx);
+            parsedResults.push({ doc, data });
+          } catch (err) {
+            showToast(`Lỗi đọc "${doc.name}": ${err.message}`, 'error');
+          }
+        }
+        job.aiConflicts = [];
+        mergeExtractedIntoJob(job, parsedResults);
+        saveJobsWithoutBinaries();
+        populateMasterDataInputs();
+        syncHeader();
+        renderUploadedDocs();
+        renderJobsTable();
+        renderCrossCheckAndTariff();
+        renderGlobalEtaWarningBanner();
+        renderTab1LiveAlert(job);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Đọc &amp; Trích xuất từ File (Gemini API)</span>`;
+        }
+        refreshIcons();
+
+        const errs = compute5FileChecks(job).filter((c) => c.status === 'error');
+        const totalIssues = errs.length + (job.aiConflicts || []).length;
+        if (totalIssues > 0) {
+          addLog(job, `Đã tự đọc thêm ${b64New.length} file và phát hiện ${totalIssues} sai lệch cần kiểm tra!`, 'Cảnh báo lệch ⚠', 'error');
+          showToast(`⚠ Phát hiện ${totalIssues} sai lệch giữa các chứng từ! Xem khung cảnh báo đỏ bên phải.`, 'error');
+        } else {
+          addLog(job, `Đã tự đọc thêm ${b64New.length} file, bổ sung thông tin còn thiếu & đối chiếu khớp.`, 'Tự động đọc ✓', 'success');
+          showToast(`Đã tự đọc ${b64New.length} file mới, điền bổ sung thông tin & đối chiếu xong!`, 'success');
+        }
+      } else {
+        addLog(job, `Đã tải lên ${fileList.length} chứng từ mới.`, 'Tải chứng từ', 'success');
+        renderTab1LiveAlert(job);
+        showToast(`Đã nạp ${fileList.length} chứng từ vào lô ${job.jobNo}.`, 'success');
+      }
     }
 
     function saveJobsWithoutBinaries() {
@@ -2358,12 +2543,16 @@
             .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
             .map((m) => String(m.name || '').replace(/^models\//, ''))
             .filter((n) => n.startsWith('gemini-') && !n.includes('embedding') && !n.includes('tts') && !n.includes('image') && !n.includes('audio'));
-          // Prefer latest flash models first
+          // Prefer full Flash (non-lite) first, then Pro, then flash-lite
+          const rank = (name) => {
+            if (name.includes('flash') && !name.includes('lite')) return 0;
+            if (name.includes('pro')) return 1;
+            if (name.includes('flash-lite')) return 2;
+            return 3;
+          };
           active.sort((a, b) => {
-            const aF = a.includes('flash') ? 0 : 1;
-            const bF = b.includes('flash') ? 0 : 1;
-            if (aF !== bF) return aF - bF;
-            return b.localeCompare(a);
+            const d = rank(a) - rank(b);
+            return d !== 0 ? d : b.localeCompare(a);
           });
           if (active.length) {
             __cachedGeminiModels = active.slice(0, 6);
@@ -2435,44 +2624,39 @@
         showToast('Chưa có Gemini API Key — hãy dán Key trong mục "Team 4 người & AI Key".', 'warning');
         return;
       }
-      const targetFile = job.files.find((f) => f._b64);
-      if (!targetFile) {
-        showToast('Hãy kéo thả lại file PDF/Ảnh (<10MB) vào khung tải file trong phiên hiện tại để AI đọc.', 'warning');
+      const readyFiles = job.files.filter((f) => f._b64);
+      if (!readyFiles.length) {
+        showToast('Hãy kéo thả file PDF/Ảnh (<12MB) vào khung tải file trong phiên hiện tại để AI đọc.', 'warning');
         return;
       }
 
       const btn = document.getElementById('btnRunGeminiOcr');
       btn.disabled = true;
-      btn.textContent = 'AI đang đọc chứng từ...';
 
       try {
         const memoryContext = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
-        const promptText = `You are Aurora Financials Logistics AI. Extract shipping data from this document (B/L, SO, Invoice, PKL, AN, or EDO) and return ONLY valid JSON with keys: customer (short product name), invNo, origin, pod, incoterms (EXW/FOB/C&F/CIF/DDP), hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtySc (number), qtyInv (number), qtyPkl (number), qtyBl (number), gwPkl (number), gwBl (number), gwEdo (number), netWeight (number), valSc (number), valInv (number), shipper, seller. Leave unknown strings as "" and unknown numbers as 0. Aurora Memory:\n${memoryContext}`;
-
-        const safeMime = resolveSafeMime(targetFile.name, targetFile.mime);
-        const raw = await callGeminiApi([
-          { text: promptText },
-          { inline_data: { mime_type: safeMime, data: targetFile._b64 } },
-        ], true);
-
-        const jsonMatch = raw.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('AI trả về định dạng chưa phải JSON.');
-        const parsed = JSON.parse(jsonMatch[0]);
-        if (parsed.invNo && !job.invNo) job.invNo = String(parsed.invNo);
-        Object.keys(parsed).forEach((k) => {
-          if (parsed[k] !== null && parsed[k] !== undefined && parsed[k] !== '' && parsed[k] !== 0 && k in job.masterData) {
-            job.masterData[k] = parsed[k];
+        const parsedResults = [];
+        for (let i = 0; i < readyFiles.length; i++) {
+          const doc = readyFiles[i];
+          btn.textContent = `AI đang đọc kỹ file ${i + 1}/${readyFiles.length}: ${doc.name}...`;
+          try {
+            const data = await extractSingleDocWithAI(doc, memoryContext);
+            parsedResults.push({ doc, data });
+          } catch (err) {
+            showToast(`Lỗi đọc "${doc.name}": ${err.message}`, 'error');
           }
-        });
+        }
+        mergeExtractedIntoJob(job, parsedResults);
         saveJobsWithoutBinaries();
         populateMasterDataInputs();
         syncHeader();
+        renderUploadedDocs();
+        renderJobsTable();
         renderCrossCheckAndTariff();
         renderGlobalEtaWarningBanner();
-        addLog(job, `AI Gemini đã đọc & điền tự động dữ liệu từ file ${targetFile.name}.`, 'AI OCR ✓', 'success');
-        showToast('AI đã đọc & điền xong dữ liệu từ chứng từ!', 'success');
-      } catch (err) {
-        showToast(err.message || 'Không gọi được Gemini API.', 'error');
+        const okCount = parsedResults.filter((r) => r.data).length;
+        addLog(job, `AI Gemini đã đọc kỹ ${okCount}/${readyFiles.length} chứng từ (INV, PKL, B/L, C/O, AN/EDO) và điền đầy đủ Master Data.`, 'AI Đọc Full ✓', 'success');
+        showToast(`AI đã đọc kỹ xong ${okCount}/${readyFiles.length} chứng từ và điền đầy đủ thông tin!`, 'success');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Đọc &amp; Trích xuất từ File (Gemini API)</span>`;
@@ -2497,7 +2681,7 @@
         <div class="p-2.5 rounded-lg border border-pink-200 bg-white flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-xs font-bold text-slate-900 truncate">${esc(f.name)}</div>
-            <div class="text-[11px] text-[#DB2777] font-semibold">${esc(f.type)} • ${esc(f.size)}</div>
+            <div class="text-[11px] text-[#DB2777] font-semibold">${esc(f.type)} • ${esc(f.size)} ${f._aiRead ? '<span class="ml-1 text-emerald-600 font-bold">✓ AI đã lọc</span>' : ''}</div>
           </div>
           <button type="button" onclick="removeDoc('${f.id}')" class="text-slate-400 hover:text-red-500 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
@@ -2543,6 +2727,7 @@
       renderJobsTable();
       renderGlobalEtaWarningBanner();
       renderCrossCheckAndTariff();
+      renderTab1LiveAlert(job);
     }
 
     // =========================================================================
@@ -3995,6 +4180,7 @@ function doPost(e) {
       if (getActiveJob()) {
         renderUploadedDocs();
         populateMasterDataInputs();
+        renderTab1LiveAlert(getActiveJob());
         switchWorkspaceTab(state.workspaceTab);
       }
       populateReportPeriods();
