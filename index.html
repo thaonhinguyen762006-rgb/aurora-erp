@@ -1516,7 +1516,7 @@
       state.memory = [];
       try {
         const t = localStorage.getItem(KEYS.TEAM);
-        if (t) { const p = JSON.parse(t); if (Array.isArray(p) && p.length) state.team = p; }
+        if (t) { const p = JSON.parse(t); if (Array.isArray(p) && p.length) state.team = normalizeTeamAndMigrate(p).team; }
         const j = localStorage.getItem(KEYS.JOBS);
         if (j) { const p = JSON.parse(j); if (Array.isArray(p)) state.jobs = p; }
         const tf = localStorage.getItem(KEYS.TARIFF);
@@ -1556,7 +1556,24 @@
     }
 
     function isExecutive(user) {
-      return Boolean(user && (user.role === 'CFO' || user.role === 'CFO'));
+      return Boolean(user && (user.role === 'CFO' || user.role === 'CEO'));
+    }
+
+    function normalizeTeamAndMigrate(teamList) {
+      let migrated = false;
+      const out = (teamList || []).map((m) => {
+        if (m.code === 'AUR-CEO' || m.name === 'Chị Thư' || m.role === 'CEO') {
+          migrated = true;
+          return {
+            ...m,
+            code: m.code === 'AUR-CEO' ? 'AUR-CFO' : m.code,
+            name: m.name === 'Chị Thư' ? 'Ms Teresa Thư' : m.name,
+            role: 'CFO',
+          };
+        }
+        return m;
+      });
+      return { team: out, migrated };
     }
 
     function getJobFolderName(job) {
@@ -3807,7 +3824,12 @@ function doPost(e) {
       try {
         const res = await fetchWithTimeout(state.driveWebhookUrl, {}, 12000);
         const data = await res.json();
-        if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+        let needCloudUpgrade = false;
+        if (Array.isArray(data.team) && data.team.length) {
+          const norm = normalizeTeamAndMigrate(data.team);
+          state.team = norm.team;
+          needCloudUpgrade = norm.migrated;
+        }
         if (Array.isArray(data.jobs)) state.jobs = data.jobs;
         if (Array.isArray(data.tariff) && data.tariff.length) state.tariff = data.tariff;
         if (Array.isArray(data.memory)) state.memory = data.memory;
@@ -3815,7 +3837,7 @@ function doPost(e) {
         if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
         if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
         if (state.jobs.length && !state.activeJobId) state.activeJobId = state.jobs[0].id;
-        saveAll(true);
+        saveAll(!needCloudUpgrade);
         renderQuickLoginAccounts();
         if (state.currentUser) renderAll();
         setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
@@ -3843,7 +3865,12 @@ function doPost(e) {
             changed = true;
           }
           if (changed) {
-            if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+            let needCloudUpgrade = false;
+        if (Array.isArray(data.team) && data.team.length) {
+          const norm = normalizeTeamAndMigrate(data.team);
+          state.team = norm.team;
+          needCloudUpgrade = norm.migrated;
+        }
             if (Array.isArray(data.jobs)) state.jobs = data.jobs;
             if (Array.isArray(data.tariff) && data.tariff.length) state.tariff = data.tariff;
             if (Array.isArray(data.memory)) state.memory = data.memory;
@@ -3874,7 +3901,12 @@ function doPost(e) {
         if (Array.isArray(data.jobs)) state.jobs = data.jobs;
         if (Array.isArray(data.tariff) && data.tariff.length) state.tariff = data.tariff;
         if (Array.isArray(data.memory)) state.memory = data.memory;
-        if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+        let needCloudUpgrade = false;
+        if (Array.isArray(data.team) && data.team.length) {
+          const norm = normalizeTeamAndMigrate(data.team);
+          state.team = norm.team;
+          needCloudUpgrade = norm.migrated;
+        }
         if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
         if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
         if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
@@ -3911,7 +3943,12 @@ function doPost(e) {
           if (Array.isArray(data.jobs)) state.jobs = data.jobs;
           if (Array.isArray(data.tariff)) state.tariff = data.tariff;
           if (Array.isArray(data.memory)) state.memory = data.memory;
-          if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+          let needCloudUpgrade = false;
+        if (Array.isArray(data.team) && data.team.length) {
+          const norm = normalizeTeamAndMigrate(data.team);
+          state.team = norm.team;
+          needCloudUpgrade = norm.migrated;
+        }
           if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
           if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
         if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
