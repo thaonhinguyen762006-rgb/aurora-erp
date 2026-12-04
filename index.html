@@ -2160,7 +2160,8 @@ Aurora Memory:\n${memoryContext}`;
             const doc = b64Docs[i];
             statusBox.textContent = `AI đang đọc kỹ chứng từ ${i + 1}/${b64Docs.length}: "${doc.name}"...`;
             try {
-              const data = await extractSingleDocWithAI(doc, memCtx);
+              if (i > 0) await new Promise((r) => setTimeout(r, 800));
+            const data = await extractSingleDocWithAI(doc, memCtx);
               parsedResults.push({ doc, data });
             } catch (err) {
               showToast(`Lỗi đọc "${doc.name}": ${err.message}`, 'error');
@@ -2469,6 +2470,7 @@ Aurora Memory:\n${memoryContext}`;
           const doc = b64New[i];
           if (btn) btn.textContent = `Tự động đọc file mới ${i + 1}/${b64New.length}: ${doc.name}...`;
           try {
+            if (i > 0) await new Promise((r) => setTimeout(r, 800));
             const data = await extractSingleDocWithAI(doc, memCtx);
             parsedResults.push({ doc, data });
           } catch (err) {
@@ -2550,29 +2552,32 @@ Aurora Memory:\n${memoryContext}`;
 
     async function discoverActiveGeminiModels(key) {
       if (__cachedGeminiModels && __cachedGeminiModels.length) return __cachedGeminiModels;
-      const defaults = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+      const defaults = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-3.8-flash'];
       try {
         const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {}, 8000);
         if (res.ok) {
           const data = await res.json();
+          const blocked = ['embedding', 'tts', 'image', 'audio', 'thinking', 'robotics', 'omni', 'live', 'computer', 'research', 'veo', 'lyria'];
           const active = (data.models || [])
             .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
             .map((m) => String(m.name || '').replace(/^models\//, ''))
-            .filter((n) => n.startsWith('gemini-') && !n.includes('embedding') && !n.includes('tts') && !n.includes('image') && !n.includes('audio') && !n.includes('thinking') && !n.includes('robotics'));
+            .filter((n) => n.startsWith('gemini-') && !blocked.some((b) => n.includes(b)));
           const rank = (name) => {
-            if (name === 'gemini-2.5-flash') return 0;
-            if (name === 'gemini-flash-latest') return 1;
-            if (name.includes('flash') && !name.includes('lite') && !name.includes('exp')) return 2;
-            if (name.includes('flash-lite')) return 3;
-            if (name.includes('pro') && !name.includes('exp')) return 4;
-            return 5;
+            if (name === 'gemini-flash-latest') return 0;
+            if (name === 'gemini-flash-lite-latest') return 1;
+            if (name === 'gemini-2.5-flash') return 2;
+            if (name === 'gemini-3.8-flash') return 3;
+            if (name.includes('flash') && !name.includes('lite') && !name.includes('exp')) return 4;
+            if (name.includes('flash-lite')) return 5;
+            if (name.includes('pro') && !name.includes('exp')) return 6;
+            return 7;
           };
           active.sort((a, b) => {
             const d = rank(a) - rank(b);
             return d !== 0 ? d : b.localeCompare(a);
           });
           if (active.length) {
-            __cachedGeminiModels = active.slice(0, 4);
+            __cachedGeminiModels = active.slice(0, 8);
             return __cachedGeminiModels;
           }
         }
@@ -2659,6 +2664,7 @@ Aurora Memory:\n${memoryContext}`;
           const doc = readyFiles[i];
           btn.textContent = `AI đang đọc kỹ file ${i + 1}/${readyFiles.length}: ${doc.name}...`;
           try {
+            if (i > 0) await new Promise((r) => setTimeout(r, 800));
             const data = await extractSingleDocWithAI(doc, memoryContext);
             parsedResults.push({ doc, data });
           } catch (err) {
