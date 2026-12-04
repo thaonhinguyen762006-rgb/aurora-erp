@@ -89,9 +89,9 @@
             <span>Vào Hệ thống Aurora</span>
           </button>
 
-          <!-- Quick test accounts -->
+          <!-- Quick account selector -->
           <div class="pt-3 border-t border-pink-100">
-            <div class="text-[11px] font-bold text-slate-500 mb-2">Bấm nhanh để test phân quyền (MK: 1234):</div>
+            <div class="text-[11px] font-bold text-slate-500 mb-2">Chọn nhanh tài khoản (mặc định lần đầu: 1234):</div>
             <div id="quickLoginAccounts" class="grid grid-cols-2 gap-2"></div>
           </div>
         </form>
@@ -177,9 +177,14 @@
             <div id="userDisplayRole" class="text-[10px] text-pink-200 truncate">AUR-01</div>
           </div>
         </div>
-        <button type="button" onclick="handleLogout()" class="w-full py-1.5 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-pink-100 text-xs font-semibold flex items-center justify-center gap-1.5">
-          <i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Đăng xuất / Đổi tài khoản</span>
-        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="openChangePassModal()" class="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-pink-100 text-[11px] font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i><span>Đổi MK</span>
+          </button>
+          <button type="button" onclick="handleLogout()" class="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-pink-100 text-[11px] font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Đăng xuất</span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -327,8 +332,25 @@
                         </select>
                       </div>
                       <div>
+                        <label for="mdRegime" class="block font-bold text-[#DB2777] mb-1">Loại hình (Lên tờ khai)</label>
+                        <select id="mdRegime" onchange="syncMasterData()" class="w-full px-2.5 py-1.5 bg-white border border-pink-300 rounded-lg font-bold text-[#881347]">
+                          <option value="PENDING">Chưa xác định</option>
+                          <option value="A11">A11 - KD tiêu dùng</option>
+                          <option value="A12">A12 - KD sản xuất</option>
+                          <option value="E31">E31 - SXXK</option>
+                          <option value="E21">E21 - Gia công</option>
+                          <option value="INTANGIBLE">Phi vật thể / Phần mềm</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
                         <label for="mdHsCode" class="block font-bold text-[#881347] mb-1">Mã HS Code (8 số)</label>
                         <input id="mdHsCode" type="text" placeholder="VD: 8443.32.90" oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-mono font-bold text-[#DB2777] border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+                      </div>
+                      <div>
+                        <label for="mdInvNo" class="block font-bold text-[#881347] mb-1">Số Invoice (Tên Folder)</label>
+                        <input id="mdInvNo" type="text" placeholder="VD: WIN0910, AU0526" oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-mono font-bold border border-pink-200 rounded-lg" />
                       </div>
                     </div>
 
@@ -847,7 +869,35 @@
         </div>
         <button type="button" onclick="closeModal('createJobModal')" class="p-1.5 rounded-lg text-pink-200 hover:bg-white/10"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <form onsubmit="submitCreateJob(event)" class="p-5 space-y-3 text-xs">
+      <!-- Mode Tabs: AI Drop File vs Manual -->
+      <div class="px-5 pt-4 pb-1">
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-[#FDF2F8] border border-[#FBCFE8]">
+          <button type="button" id="cjModeTab-ai" onclick="switchCreateJobMode('ai')" class="py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all flex items-center justify-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Quăng file AI tự tạo Lô</span>
+          </button>
+          <button type="button" id="cjModeTab-manual" onclick="switchCreateJobMode('manual')" class="py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all flex items-center justify-center gap-1.5">
+            <i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Nhập thủ công</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- AI Drop File Auto-Create Panel -->
+      <div id="cjAiPanel" class="p-5 pt-3 space-y-3 text-xs">
+        <div id="cjDropZone" onclick="document.getElementById('cjAiFileInput').click()" class="border-2 border-dashed border-pink-300 rounded-2xl p-6 text-center bg-[#FDF2F8]/60 hover:bg-[#FCE7F3]/60 hover:border-[#DB2777] transition-all cursor-pointer">
+          <input id="cjAiFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" onchange="handleAiAutoCreateFile(event)" />
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-white border border-pink-200 text-[#DB2777] flex items-center justify-center mb-2 shadow-xs">
+            <i data-lucide="file-up" class="w-6 h-6"></i>
+          </div>
+          <div class="text-sm font-extrabold text-[#881347]">Quăng file Bill (B/L), Booking (SO), SC hoặc Invoice vào đây</div>
+          <div class="text-[11px] text-slate-600 mt-1">AI sẽ tự đọc thông tin, tự phân nhóm hàng, đặt tên Folder <strong>Mặt hàng-Số INV</strong> và tạo luôn 1 lô hàng mới kèm file này!</div>
+        </div>
+        <div id="cjAiStatusBox" class="hidden p-3 rounded-xl bg-pink-50 border border-pink-200 text-[#881347] font-semibold flex items-center gap-2"></div>
+        <div class="flex justify-end pt-1">
+          <button type="button" onclick="closeModal('createJobModal')" class="px-4 py-2 rounded-lg border border-pink-200 text-slate-700 font-bold">Đóng</button>
+        </div>
+      </div>
+
+      <form id="cjManualForm" onsubmit="submitCreateJob(event)" class="hidden p-5 pt-3 space-y-3 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="cjJobNo" class="block font-bold text-[#881347] uppercase mb-1">Mã Lô hàng (Job No) *</label>
@@ -880,7 +930,7 @@
             <select id="cjCategory" onchange="onCreateJobSelectChange()" class="w-full px-3 py-2 text-sm bg-white border border-pink-200 rounded-lg font-semibold"></select>
           </div>
           <div>
-            <label for="cjRegime" class="block font-bold text-[#881347] uppercase mb-1">Loại hình Hải quan *</label>
+            <label for="cjRegime" class="block font-bold text-[#881347] uppercase mb-1">Loại hình (Chọn khi lên tờ khai)</label>
             <select id="cjRegime" onchange="onCreateJobSelectChange()" class="w-full px-3 py-2 text-sm bg-white border border-pink-200 rounded-lg font-semibold"></select>
           </div>
         </div>
@@ -1140,6 +1190,40 @@
     </div>
   </div>
 
+  <!-- ===================================================================== -->
+  <!-- MODAL: CHANGE OWN PASSWORD (CHỊ THƯ / STAFF TỰ ĐỔI MẬT KHẨU)          -->
+  <!-- ===================================================================== -->
+  <div id="changePassModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#FBCFE8] overflow-hidden animate-fade-in">
+      <div class="bg-[#881347] px-6 py-4 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold uppercase">Đổi Mật khẩu Tài khoản</h3>
+          <p id="cpAccountLabel" class="text-[11px] text-pink-200">Tự bảo mật mật khẩu đăng nhập của bạn</p>
+        </div>
+        <button type="button" onclick="closeModal('changePassModal')" class="p-1.5 rounded-lg text-pink-200 hover:bg-white/10"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="submitChangePassword(event)" class="p-5 space-y-3 text-xs">
+        <div id="cpErrorBox" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 font-semibold text-[#EF4444]"></div>
+        <div>
+          <label for="cpOldPass" class="block font-bold text-[#881347] uppercase mb-1">Mật khẩu hiện tại *</label>
+          <input id="cpOldPass" type="password" required placeholder="Nhập mật khẩu đang dùng" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+        </div>
+        <div>
+          <label for="cpNewPass" class="block font-bold text-[#881347] uppercase mb-1">Mật khẩu mới *</label>
+          <input id="cpNewPass" type="password" required minlength="4" placeholder="Tối thiểu 4 ký tự" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+        </div>
+        <div>
+          <label for="cpConfirmPass" class="block font-bold text-[#881347] uppercase mb-1">Nhập lại mật khẩu mới *</label>
+          <input id="cpConfirmPass" type="password" required minlength="4" placeholder="Nhập lại cho khớp" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+        </div>
+        <div class="pt-3 border-t border-pink-100 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('changePassModal')" class="px-4 py-2 rounded-lg border border-pink-200 text-slate-700 font-bold">Hủy</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold shadow-sm">Lưu Mật khẩu mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
 
@@ -1161,6 +1245,7 @@
     };
 
     const DEFAULT_REGIMES = [
+      { code: 'PENDING', label: 'Chưa xác định (Chọn khi lên tờ khai)' },
       { code: 'A11', label: 'A11 - Nhập kinh doanh tiêu dùng' },
       { code: 'A12', label: 'A12 - Nhập kinh doanh sản xuất' },
       { code: 'E31', label: 'E31 - Nhập sản xuất xuất khẩu' },
@@ -1456,7 +1541,7 @@
       const el = document.getElementById('quickLoginAccounts');
       if (!el) return;
       el.innerHTML = state.team.slice(0, 4).map((m) => `
-        <button type="button" onclick="quickFill('${esc(m.name)}','${esc(m.pass)}')" class="p-2 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-left">
+        <button type="button" onclick="quickFill('${esc(m.name)}')" class="p-2 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-left">
           <div class="text-[11px] font-extrabold text-[#881347] truncate">${esc(m.name)}</div>
           <div class="text-[10px] text-slate-500">${esc(m.code)} • ${isExecutive(m) ? 'CEO (Duyệt cuối)' : 'Staff'}</div>
         </button>
@@ -1465,8 +1550,56 @@
 
     function quickFill(name, pass) {
       document.getElementById('loginNameInput').value = name;
-      document.getElementById('loginPassInput').value = pass;
+      const passEl = document.getElementById('loginPassInput');
+      passEl.value = pass || '';
+      if (!pass && passEl.focus) passEl.focus();
       document.getElementById('loginErrorBox').classList.add('hidden');
+    }
+
+    function openChangePassModal() {
+      if (!state.currentUser) return;
+      document.getElementById('cpAccountLabel').textContent = `Đổi mật khẩu cho: ${state.currentUser.name} (${state.currentUser.code})`;
+      document.getElementById('cpOldPass').value = '';
+      document.getElementById('cpNewPass').value = '';
+      document.getElementById('cpConfirmPass').value = '';
+      document.getElementById('cpErrorBox').classList.add('hidden');
+      openModal('changePassModal');
+    }
+
+    function submitChangePassword(event) {
+      event.preventDefault();
+      if (!state.currentUser) return;
+      const oldP = document.getElementById('cpOldPass').value.trim();
+      const newP = document.getElementById('cpNewPass').value.trim();
+      const confP = document.getElementById('cpConfirmPass').value.trim();
+      const errBox = document.getElementById('cpErrorBox');
+
+      const member = state.team.find((t) => t.code === state.currentUser.code);
+      if (!member || member.pass !== oldP) {
+        errBox.textContent = 'Mật khẩu hiện tại không đúng.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (newP.length < 4) {
+        errBox.textContent = 'Mật khẩu mới cần tối thiểu 4 ký tự.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (newP !== confP) {
+        errBox.textContent = 'Mật khẩu nhập lại chưa khớp.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      member.pass = newP;
+      state.currentUser.pass = newP;
+      try { localStorage.setItem(KEYS.USER, JSON.stringify(state.currentUser)); } catch (e) {}
+      saveAll();
+      if (state.driveAutoSync && state.driveWebhookUrl) {
+        pushToCompanyDrive(true);
+      }
+      closeModal('changePassModal');
+      showToast(`Đã đổi mật khẩu thành công cho ${member.name}!`, 'success');
     }
 
     function handleCreateTeamMember(event, scope) {
@@ -1679,6 +1812,154 @@
       refreshIcons();
     }
 
+    function switchCreateJobMode(mode) {
+      const aiPanel = document.getElementById('cjAiPanel');
+      const manForm = document.getElementById('cjManualForm');
+      const tabAi = document.getElementById('cjModeTab-ai');
+      const tabMan = document.getElementById('cjModeTab-manual');
+      if (mode === 'ai') {
+        aiPanel.classList.remove('hidden'); manForm.classList.add('hidden');
+        tabAi.className = 'py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all flex items-center justify-center gap-1.5';
+        tabMan.className = 'py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all flex items-center justify-center gap-1.5';
+      } else {
+        aiPanel.classList.add('hidden'); manForm.classList.remove('hidden');
+        tabMan.className = 'py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all flex items-center justify-center gap-1.5';
+        tabAi.className = 'py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all flex items-center justify-center gap-1.5';
+      }
+      refreshIcons();
+    }
+
+    function guessCategoryFromText(text) {
+      const s = (text || '').toLowerCase();
+      if (s.includes('đũa') || s.includes('chopstick') || s.includes('bamboo')) return 'CHOPSTICKS';
+      if (s.includes('giấy') || s.includes('paper') || s.includes('label') || s.includes('win')) return 'PAPER';
+      if (s.includes('tượng') || s.includes('statue')) return 'STATUE';
+      if (s.includes('mền') || s.includes('vải') || s.includes('blanket') || s.includes('fabric')) return 'TEXTILE';
+      if (s.includes('5ot') || s.includes('1fr') || s.includes('flat rack') || s.includes('open top') || s.includes('machine')) return 'OOG_MACHINERY';
+      if (s.includes('software') || s.includes('license') || s.includes('phần mềm')) return 'SOFTWARE';
+      return 'ELECTRONICS';
+    }
+
+    async function handleAiAutoCreateFile(event) {
+      const file = (event.target?.files || event.dataTransfer?.files || [])[0];
+      if (!file) return;
+      if (event.target && 'value' in event.target) event.target.value = '';
+      const statusBox = document.getElementById('cjAiStatusBox');
+      statusBox.classList.remove('hidden');
+      statusBox.textContent = `Đang đọc file "${file.name}" và tự tạo Lô hàng mới...`;
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const b64 = typeof reader.result === 'string' && file.size < 3500000 ? reader.result.split(',')[1] : null;
+        const now = new Date();
+        const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+        // Default smart extraction from filename
+        const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        let extracted = {
+          customer: cleanName.slice(0, 32) || 'Lô hàng mới',
+          invNo: '',
+          category: guessCategoryFromText(cleanName),
+          incoterms: 'FOB',
+          origin: 'China',
+          pod: 'Cát Lái, HCM',
+          hsCode: '',
+          blNo: '', vessel: '', contNo: '', sealNo: '', etd: '', eta: '',
+          qtySc: 0, qtyInv: 0, qtyPkl: 0, qtyBl: 0,
+          gwPkl: 0, gwBl: 0, gwEdo: 0, netWeight: 0,
+          valSc: 0, valInv: 0, shipper: '', seller: '',
+        };
+
+        // If Gemini API Key is configured, read real PDF/Image with AI!
+        if (state.geminiApiKey && b64) {
+          try {
+            statusBox.textContent = `AI Gemini đang đọc "${file.name}" để tự bóc tách toàn bộ thông tin lô hàng...`;
+            const memCtx = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
+            const promptText = `You are Aurora Financials Logistics AI. Read this shipping document (B/L, SO, Booking, SC, or Invoice) and return ONLY valid JSON with keys: customer (short Vietnamese or English product name for folder, e.g. "Giấy", "Đũa", "Máy in Godex"), invNo (invoice or PO/ref code if present), category (one of PAPER, ELECTRONICS, CHOPSTICKS, STATUE, TEXTILE, OOG_MACHINERY, SOFTWARE), incoterms (EXW/FOB/C&F/CIF/DDP), origin, pod, hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtyInv (number), qtyBl (number), gwBl (number), netWeight (number), valInv (number), shipper, seller. Aurora Memory:\n${memCtx}`;
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: file.type || 'application/pdf', data: b64 } }] }],
+              }),
+            });
+            const data = await res.json();
+            const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const match = raw.match(/\{[\s\S]*\}/);
+            if (match) {
+              const p = JSON.parse(match[0]);
+              Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined && p[k] !== '') extracted[k] = p[k]; });
+            }
+          } catch (e) {
+            showToast('AI đọc gặp lỗi mạng/Key — đã tự tạo lô hàng từ tên file kèm chứng từ gốc.', 'warning');
+          }
+        }
+
+        const catMeta = getCategoryMeta(extracted.category);
+        const shipMonth = (extracted.eta && /^\d{4}-\d{2}/.test(extracted.eta)) ? extracted.eta.slice(0, 7) : curMonth;
+        const docType = classifyDoc(file.name);
+        const jobNo = `AUR-${ym}-${String(state.jobs.length + 1).padStart(3, '0')}`;
+
+        const newJob = {
+          id: `job_${Date.now()}`,
+          jobNo,
+          customer: extracted.customer || cleanName,
+          invNo: extracted.invNo || extracted.blNo || '',
+          shipMonth,
+          category: extracted.category,
+          regime: extracted.category === 'SOFTWARE' ? 'INTANGIBLE' : 'PENDING',
+          createdAt: nowStr(),
+          files: [{ id: `doc_${Date.now()}`, name: file.name, type: docType, mime: file.type || 'application/octet-stream', size: `${Math.max(1, Math.round(file.size / 1024))} KB`, _b64: b64 }],
+          masterData: {
+            origin: extracted.origin || 'China',
+            pod: extracted.pod || 'Cát Lái, HCM',
+            incoterms: extracted.incoterms || 'FOB',
+            hsCode: extracted.hsCode || catMeta.defaultHs || '',
+            blNo: extracted.blNo || '',
+            vessel: extracted.vessel || '',
+            contNo: extracted.contNo || '',
+            sealNo: extracted.sealNo || '',
+            etd: extracted.etd || '',
+            eta: extracted.eta || '',
+            revisedEta: '',
+            vesselStatus: 'Đúng lịch (On Schedule)',
+            delayNote: '',
+            qtySc: Number(extracted.qtySc) || 0,
+            qtyInv: Number(extracted.qtyInv) || 0,
+            qtyPkl: Number(extracted.qtyPkl) || 0,
+            qtyBl: Number(extracted.qtyBl) || 0,
+            gwPkl: Number(extracted.gwPkl) || 0,
+            gwBl: Number(extracted.gwBl) || 0,
+            gwEdo: Number(extracted.gwEdo) || 0,
+            netWeight: Number(extracted.netWeight) || 0,
+            valSc: Number(extracted.valSc) || 0,
+            valInv: Number(extracted.valInv) || 0,
+            shipper: extracted.shipper || '',
+            seller: extracted.seller || '',
+          },
+          coChecks: {},
+          gate10Docs: { inv: docType === 'Invoice', pkl: docType === 'Packing List (PKL)', an: docType === 'Arrival Notice (AN)', lcc: docType === 'Hóa đơn LCC' },
+          stepsDone: { 1: true, 2: docType === 'B/L gốc' || file.name.toLowerCase().includes('so') },
+          cfoStatus: 'pending',
+          cfoApprover: '',
+          issues: [],
+          auditLog: [{ time: nowStr(), actor: state.currentUser ? `${state.currentUser.name} (${state.currentUser.code})` : 'Aurora AI', message: `Tự động tạo lô hàng ${jobNo} từ file "${file.name}"${state.geminiApiKey ? ' (AI Gemini đọc tự động)' : ''}.`, badge: 'AI Tạo Lô ✓', type: 'success' }],
+        };
+
+        state.jobs.unshift(newJob);
+        state.activeJobId = newJob.id;
+        state.workspaceTab = 1;
+        saveJobsWithoutBinaries();
+        statusBox.classList.add('hidden');
+        closeModal('createJobModal');
+        switchSidebarView('workspace');
+        renderAll();
+        showToast(`Đã tự tạo lô hàng ${getJobFolderName(newJob)} từ file "${file.name}"!`, 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
     function openCreateJobModal() {
       populateCreateJobSelects();
       const now = new Date();
@@ -1688,7 +1969,9 @@
       document.getElementById('cjInvNo').value = '';
       document.getElementById('cjShipMonth').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       document.getElementById('cjCategory').value = 'ELECTRONICS';
-      document.getElementById('cjRegime').value = 'A11';
+      document.getElementById('cjRegime').value = 'PENDING';
+      document.getElementById('cjAiStatusBox').classList.add('hidden');
+      switchCreateJobMode('ai');
       document.getElementById('cjIncoterms').value = 'FOB';
       document.getElementById('cjOrigin').value = 'China';
       document.getElementById('cjEta').value = '';
@@ -2008,7 +2291,7 @@
       if (!job) return;
       const m = job.masterData;
       const map = {
-        mdOrigin: m.origin, mdPod: m.pod, mdIncoterms: m.incoterms, mdHsCode: m.hsCode,
+        mdOrigin: m.origin, mdPod: m.pod, mdIncoterms: m.incoterms, mdRegime: job.regime || 'PENDING', mdHsCode: m.hsCode, mdInvNo: job.invNo || '',
         mdBlNo: m.blNo, mdVessel: m.vessel, mdContNo: m.contNo, mdSealNo: m.sealNo,
         mdEtd: m.etd, mdEta: m.eta, mdRevisedEta: m.revisedEta,
         mdQtySc: m.qtySc || '', mdQtyInv: m.qtyInv || '', mdQtyPkl: m.qtyPkl || '', mdQtyBl: m.qtyBl || '',
@@ -2023,6 +2306,8 @@
       if (!job) return;
       const num = (id) => parseFloat(document.getElementById(id).value) || 0;
       const str = (id) => document.getElementById(id).value.trim();
+      job.regime = str('mdRegime') || 'PENDING';
+      job.invNo = str('mdInvNo');
       job.masterData = {
         ...job.masterData,
         origin: str('mdOrigin'), pod: str('mdPod'), incoterms: str('mdIncoterms'), hsCode: str('mdHsCode'),
@@ -2716,15 +3001,22 @@
       const dAuto = document.getElementById('driveAutoSyncCheck');
       if (dUrl) dUrl.value = state.driveWebhookUrl || '';
       if (dAuto) dAuto.checked = Boolean(state.driveAutoSync);
-      document.getElementById('teamListBody').innerHTML = state.team.map((m) => `
-        <div class="p-3 rounded-xl border border-pink-200 bg-[#FDF2F8]/50 flex items-center justify-between gap-2">
-          <div>
-            <div class="font-extrabold text-[#881347]">${esc(m.name)} <span class="font-mono text-xs text-[#DB2777]">(${esc(m.code)})</span></div>
-            <div class="text-[11px] text-slate-500">${isExecutive(m) ? '👑 CEO — Độc quyền Duyệt cuối Bước 11' : 'Staff'}</div>
+      document.getElementById('teamListBody').innerHTML = state.team.map((m) => {
+        const isMe = state.currentUser && state.currentUser.code === m.code;
+        const canDelete = !isExecutive(m) || isExecutive(state.currentUser);
+        return `
+          <div class="p-3 rounded-xl border ${isMe ? 'border-[#DB2777] bg-[#FDF2F8]' : 'border-pink-200 bg-[#FDF2F8]/40'} flex items-center justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-[#881347]">${esc(m.name)} <span class="font-mono text-xs text-[#DB2777]">(${esc(m.code)})</span> ${isMe ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-[#DB2777] text-white text-[10px]">Bạn</span>' : ''}</div>
+              <div class="text-[11px] text-slate-500">${isExecutive(m) ? '👑 CEO — Độc quyền Duyệt cuối Bước 11' : 'Staff'}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${isMe ? `<button type="button" onclick="openChangePassModal()" class="px-2.5 py-1 rounded bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">Đổi mật khẩu</button>` : ''}
+              ${canDelete && !isMe ? `<button type="button" onclick="deleteTeamMember('${esc(m.code)}')" class="px-2.5 py-1 rounded border border-pink-200 bg-white text-slate-600 hover:text-red-600 font-bold">Xóa</button>` : ''}
+            </div>
           </div>
-          <button type="button" onclick="deleteTeamMember('${esc(m.code)}')" class="px-2.5 py-1 rounded border border-pink-200 bg-white text-slate-600 hover:text-red-600 font-bold">Xóa</button>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function saveGeminiApiKey() {
@@ -3316,6 +3608,12 @@ function doPost(e) {
       ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag-over'); }));
       ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag-over'); }));
       dz.addEventListener('drop', (e) => { const f = Array.from(e.dataTransfer?.files || []); if (f.length) addUploadedFiles(f); });
+      const cjDz = document.getElementById('cjDropZone');
+      if (cjDz) {
+        ['dragenter', 'dragover'].forEach((ev) => cjDz.addEventListener(ev, (e) => { e.preventDefault(); cjDz.classList.add('drag-over'); }));
+        ['dragleave', 'drop'].forEach((ev) => cjDz.addEventListener(ev, (e) => { e.preventDefault(); cjDz.classList.remove('drag-over'); }));
+        cjDz.addEventListener('drop', (e) => handleAiAutoCreateFile(e));
+      }
     }
 
     function renderAll() {
