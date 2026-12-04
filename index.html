@@ -65,20 +65,14 @@
           </div>
         </div>
 
-        <!-- Tabs -->
-        <div class="px-6 pt-4 pb-1">
-          <div class="grid grid-cols-2 p-1 rounded-xl bg-[#FDF2F8] border border-[#FBCFE8]">
-            <button type="button" id="authTabLogin" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all">Đăng nhập</button>
-            <button type="button" id="authTabCreate" onclick="switchAuthTab('create')" class="py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all">+ Tạo tài khoản</button>
-          </div>
-        </div>
+
 
         <!-- Login Form -->
         <form id="loginForm" onsubmit="handleLogin(event)" class="p-6 pt-4 space-y-3.5">
           <div id="loginErrorBox" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-[#EF4444]"></div>
           <div>
             <label for="loginNameInput" class="block text-xs font-bold text-[#881347] uppercase mb-1">Tên hoặc Mã nhân viên</label>
-            <input id="loginNameInput" type="text" required placeholder="VD: Ms Teresa Thư hoặc AUR-01" class="w-full px-3 py-2.5 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30 focus:border-[#DB2777]" />
+            <input id="loginNameInput" type="text" required placeholder="VD: Ms Teresa Thư hoặc Thảo Nhi" class="w-full px-3 py-2.5 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30 focus:border-[#DB2777]" />
           </div>
           <div>
             <label for="loginPassInput" class="block text-xs font-bold text-[#881347] uppercase mb-1">Mật khẩu</label>
@@ -95,32 +89,10 @@
               <span class="text-[11px] font-bold text-slate-500">Chọn nhanh tài khoản (mặc định: 1234):</span>
               <span id="loginDriveSyncStatus" class="text-[10px] font-bold text-[#DB2777]"></span>
             </div>
-            <div id="quickLoginAccounts" class="grid grid-cols-2 gap-2"></div>
+            <div id="quickLoginAccounts" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
           </div>
         </form>
 
-        <!-- Create Account Form (Ultra-compact) -->
-        <form id="createAccountForm" onsubmit="handleCreateTeamMember(event, 'gate')" class="hidden p-6 pt-4 space-y-3.5">
-          <div id="gateCreateError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-[#EF4444]"></div>
-          <div>
-            <label for="gateNewName" class="block text-xs font-bold text-[#881347] uppercase mb-1">Tên nhân viên *</label>
-            <input id="gateNewName" type="text" required placeholder="VD: Lan Anh, Minh, Ms Teresa Thư..." class="w-full px-3 py-2 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
-          </div>
-          <div>
-            <label for="gateNewPass" class="block text-xs font-bold text-[#881347] uppercase mb-1">Mật khẩu tự đặt *</label>
-            <input id="gateNewPass" type="password" required minlength="3" placeholder="Tối thiểu 3 ký tự" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
-          </div>
-          <div>
-            <label for="gateNewRole" class="block text-xs font-bold text-[#881347] uppercase mb-1">Vai trò trong công ty</label>
-            <select id="gateNewRole" class="w-full px-3 py-2 text-sm bg-white border border-pink-200 rounded-xl font-medium">
-              <option value="STAFF">Staff</option>
-              <option value="CFO">CFO</option>
-            </select>
-          </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-sm font-bold shadow-md transition-colors">
-            Tạo tài khoản &amp; Cấp mã tự động
-          </button>
-        </form>
       </div>
     </div>
   </div>
@@ -812,8 +784,7 @@
                   <input id="teamNewName" type="text" required placeholder="Tên thành viên" class="px-2.5 py-2 border border-pink-200 rounded-lg" />
                   <input id="teamNewPass" type="password" required minlength="3" placeholder="Mật khẩu" class="px-2.5 py-2 border border-pink-200 rounded-lg" />
                   <select id="teamNewRole" class="px-2.5 py-2 bg-white border border-pink-200 rounded-lg font-semibold">
-                    <option value="STAFF">Staff</option>
-                    <option value="CFO">CFO</option>
+                    <option value="STAFF">Staff (Nhân viên)</option>
                   </select>
                   <button type="submit" class="px-3 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">+ Thêm người</button>
                 </form>
@@ -1431,7 +1402,10 @@
 
     const DEFAULT_TEAM = [
       { code: 'AUR-CFO', name: 'Ms Teresa Thư', pass: '1234', role: 'CFO' },
-      { code: 'AUR-01', name: 'Staff 1', pass: '1234', role: 'STAFF' },
+      { code: 'AUR-01', name: 'Thảo Nhi', pass: '1234', role: 'STAFF' },
+      { code: 'AUR-02', name: 'Yến Linh', pass: '1234', role: 'STAFF' },
+      { code: 'AUR-03', name: 'Quốc Bình', pass: '1234', role: 'STAFF' },
+      { code: 'AUR-04', name: 'Thanh Nhã', pass: '1234', role: 'STAFF' },
     ];
 
     const DEFAULT_TARIFF = [
@@ -1474,7 +1448,7 @@
       state.lastLocalMutationAt = Date.now();
       setCloudPill('Đang đồng bộ...', false);
       clearTimeout(window.__auroraDriveTimer);
-      window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), 1000);
+      window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), 2200);
     }
 
     function setCloudPill(text, ok = true) {
@@ -1556,22 +1530,43 @@
     }
 
     function isExecutive(user) {
-      return Boolean(user && (user.role === 'CFO' || user.role === 'CEO'));
+      return Boolean(user && user.code === 'AUR-CFO' && (user.role === 'CFO' || user.role === 'CEO'));
     }
 
     function normalizeTeamAndMigrate(teamList) {
       let migrated = false;
-      const out = (teamList || []).map((m) => {
+      const list = Array.isArray(teamList) ? [...teamList] : [];
+      // Remove legacy generic placeholder "Staff 1" if present
+      const filtered = list.filter((m) => m.name !== 'Staff 1');
+      if (filtered.length !== list.length) migrated = true;
+
+      const byCode = {};
+      const byName = {};
+      filtered.forEach((m) => {
         if (m.code === 'AUR-CEO' || m.name === 'Chị Thư' || m.role === 'CEO') {
           migrated = true;
-          return {
-            ...m,
-            code: m.code === 'AUR-CEO' ? 'AUR-CFO' : m.code,
-            name: m.name === 'Chị Thư' ? 'Ms Teresa Thư' : m.name,
-            role: 'CFO',
-          };
+          m = { ...m, code: 'AUR-CFO', name: 'Ms Teresa Thư', role: 'CFO' };
         }
-        return m;
+        byCode[m.code] = m;
+        byName[(m.name || '').toLowerCase()] = m;
+      });
+
+      DEFAULT_TEAM.forEach((def) => {
+        const existing = byCode[def.code] || byName[def.name.toLowerCase()];
+        if (!existing) {
+          byCode[def.code] = { ...def };
+          migrated = true;
+        }
+      });
+
+      const order = DEFAULT_TEAM.map((d) => d.code);
+      const out = Object.values(byCode).sort((a, b) => {
+        const ia = order.indexOf(a.code);
+        const ib = order.indexOf(b.code);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return (a.code || '').localeCompare(b.code || '');
       });
       return { team: out, migrated };
     }
@@ -1676,26 +1671,10 @@
     // =========================================================================
     // AUTH (COMPACT 4-PERSON TEAM)
     // =========================================================================
-    function switchAuthTab(tab) {
-      const lf = document.getElementById('loginForm');
-      const cf = document.getElementById('createAccountForm');
-      const bl = document.getElementById('authTabLogin');
-      const bc = document.getElementById('authTabCreate');
-      if (tab === 'login') {
-        lf.classList.remove('hidden'); cf.classList.add('hidden');
-        bl.className = 'py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all';
-        bc.className = 'py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all';
-      } else {
-        lf.classList.add('hidden'); cf.classList.remove('hidden');
-        bc.className = 'py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all';
-        bl.className = 'py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all';
-      }
-    }
-
     function renderQuickLoginAccounts() {
       const el = document.getElementById('quickLoginAccounts');
       if (!el) return;
-      el.innerHTML = state.team.slice(0, 4).map((m) => `
+      el.innerHTML = state.team.map((m) => `
         <button type="button" onclick="quickFill('${esc(m.name)}')" class="p-2 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-left">
           <div class="text-[11px] font-extrabold text-[#881347] truncate">${esc(m.name)}</div>
           <div class="text-[10px] text-slate-500">${esc(m.code)} • ${isExecutive(m) ? 'CFO (Duyệt cuối)' : 'Staff'}</div>
@@ -1757,45 +1736,27 @@
       showToast(`Đã đổi mật khẩu thành công cho ${member.name}!`, 'success');
     }
 
-    function handleCreateTeamMember(event, scope) {
+    function handleCreateTeamMember(event) {
       event.preventDefault();
-      const name = document.getElementById(scope === 'gate' ? 'gateNewName' : 'teamNewName').value.trim();
-      const pass = document.getElementById(scope === 'gate' ? 'gateNewPass' : 'teamNewPass').value.trim();
-      const role = document.getElementById(scope === 'gate' ? 'gateNewRole' : 'teamNewRole').value;
-      const errBox = document.getElementById('gateCreateError');
-
-      if (!name || pass.length < 3) {
-        if (scope === 'gate' && errBox) { errBox.textContent = 'Nhập tên và mật khẩu tối thiểu 3 ký tự.'; errBox.classList.remove('hidden'); }
-        return;
-      }
-
+      const name = document.getElementById('teamNewName').value.trim();
+      const pass = document.getElementById('teamNewPass').value.trim();
+      const role = document.getElementById('teamNewRole').value;
+      if (!name || pass.length < 3) return;
       if (state.team.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
-        const msg = `Tên "${name}" đã tồn tại trong danh sách team.`;
-        if (scope === 'gate' && errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
-        else showToast(msg, 'warning');
+        showToast(`Tên "${name}" đã tồn tại trong danh sách nhân sự.`, 'warning');
         return;
       }
-
       const code = role === 'CFO'
         ? (state.team.some((t) => t.code === 'AUR-CFO') ? `AUR-CFO-${state.team.length + 1}` : 'AUR-CFO')
         : `AUR-0${state.team.filter((t) => !isExecutive(t)).length + 1}`;
-
       state.team.push({ code, name, pass, role });
       saveAll();
       if (state.driveWebhookUrl) pushToCompanyDrive(true);
       renderQuickLoginAccounts();
       renderTeamView();
-
-      if (scope === 'gate') {
-        if (errBox) errBox.classList.add('hidden');
-        switchAuthTab('login');
-        quickFill(name, pass);
-        showToast(`Đã tạo tài khoản ${name} (${code})! Bấm vào hệ thống ngay.`, 'success');
-      } else {
-        document.getElementById('teamNewName').value = '';
-        document.getElementById('teamNewPass').value = '';
-        showToast(`Đã thêm ${name} (${code}) vào team Aurora!`, 'success');
-      }
+      document.getElementById('teamNewName').value = '';
+      document.getElementById('teamNewPass').value = '';
+      showToast(`Đã thêm ${name} (${code}) vào danh sách Aurora!`, 'success');
     }
 
     function deleteTeamMember(code) {
@@ -3200,6 +3161,11 @@ Aurora Memory:\n${memoryContext}`;
     function toggleStep(stepNum) {
       const job = getActiveJob();
       if (!job) return;
+      if (stepNum >= 12 && !job.stepsDone[11]) {
+        showToast('Bước 11 chưa được Ms Teresa Thư (CFO) duyệt cuối! Vui lòng trình và chờ CFO duyệt trước.', 'error');
+        renderPipeline16();
+        return;
+      }
       if (stepNum === 10 && !job.stepsDone[10] && job.category !== 'SOFTWARE') {
         const g = job.gate10Docs || {};
         if (!(g.inv && g.pkl && g.an && g.lcc)) {
@@ -3663,7 +3629,7 @@ Aurora Memory:\n${memoryContext}`;
       if (dAuto) dAuto.checked = Boolean(state.driveAutoSync);
       document.getElementById('teamListBody').innerHTML = state.team.map((m) => {
         const isMe = state.currentUser && state.currentUser.code === m.code;
-        const canDelete = !isExecutive(m) || isExecutive(state.currentUser);
+        const canDelete = !isExecutive(m);
         return `
           <div class="p-3 rounded-xl border ${isMe ? 'border-[#DB2777] bg-[#FDF2F8]' : 'border-pink-200 bg-[#FDF2F8]/40'} flex items-center justify-between gap-2">
             <div>
@@ -3697,6 +3663,7 @@ Aurora Memory:\n${memoryContext}`;
 
     const APPS_SCRIPT_TEMPLATE = `// Thư mục Google Drive tổng của công ty (AURORA INTERNSHIP 2026)
 const COMPANY_ROOT_FOLDER_ID = "1frXjdrltdEy-rHJpLWymLIvMjrSySgAt";
+const SYSTEM_BACKUP_FOLDER = "_AURORA_SYSTEM_BACKUP";
 const DB_FILE_NAME = "aurora_erp_database.json";
 
 function getCompanyRoot() {
@@ -3708,31 +3675,47 @@ function getOrCreateFolder(parent, name) {
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
 
+function getSingleDbFile(sysFolder) {
+  const it = sysFolder.getFilesByName(DB_FILE_NAME);
+  let primary = null;
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!primary) primary = f;
+    else f.setTrashed(true); // Tự động dọn nếu lỡ có bản trùng, chỉ giữ đúng 1 file duy nhất
+  }
+  return primary;
+}
+
 function doGet() {
   const root = getCompanyRoot();
-  const files = root.getFilesByName(DB_FILE_NAME);
-  const text = files.hasNext() ? files.next().getBlob().getDataAsString() : "{}";
+  const sysFolder = getOrCreateFolder(root, SYSTEM_BACKUP_FOLDER);
+  const dbFile = getSingleDbFile(sysFolder);
+  const text = dbFile ? dbFile.getBlob().getDataAsString() : "{}";
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
   const payload = JSON.parse(e.postData.contents);
   const root = getCompanyRoot();
+  const sysFolder = getOrCreateFolder(root, SYSTEM_BACKUP_FOLDER);
 
-  // 1. Lưu file dữ liệu chung vào Drive tổng để 4 máy cùng đồng bộ
+  // 1. Lưu & ghi đè vào DUY NHẤT 1 file trong 1 folder _AURORA_SYSTEM_BACKUP
   const dbText = JSON.stringify(payload.database || {}, null, 2);
-  const existing = root.getFilesByName(DB_FILE_NAME);
-  if (existing.hasNext()) { existing.next().setContent(dbText); }
-  else { root.createFile(DB_FILE_NAME, dbText, MimeType.PLAIN_TEXT); }
+  const existing = getSingleDbFile(sysFolder);
+  if (existing) { existing.setContent(dbText); }
+  else { sysFolder.createFile(DB_FILE_NAME, dbText, MimeType.PLAIN_TEXT); }
 
-  // 2. Tự tạo "Aurora Tháng MM/YYYY" -> "Mặt hàng-Số INV" & đẩy file chứng từ vào đúng Folder
+  // 2. Tự tạo "Aurora Tháng MM/YYYY" -> "Mặt hàng-Số INV" & lưu file chứng từ (không tạo trùng file cũ)
   (payload.uploads || []).forEach(function(item) {
     const monthFolder = getOrCreateFolder(root, item.monthLabel || "Aurora Tháng Khác");
     const jobFolder = getOrCreateFolder(monthFolder, item.folderName || "Lo-hang");
     if (item.fileName && item.b64) {
-      const bytes = Utilities.base64Decode(item.b64);
-      const blob = Utilities.newBlob(bytes, item.mime || "application/octet-stream", item.fileName);
-      jobFolder.createFile(blob);
+      const dup = jobFolder.getFilesByName(item.fileName);
+      if (!dup.hasNext()) {
+        const bytes = Utilities.base64Decode(item.b64);
+        const blob = Utilities.newBlob(bytes, item.mime || "application/octet-stream", item.fileName);
+        jobFolder.createFile(blob);
+      }
     }
   });
 
@@ -3781,6 +3764,12 @@ function doPost(e) {
         database: { jobs: cleanJobs, tariff: state.tariff, memory: state.memory, team: state.team, customCategories: state.customCategories, customRegimes: state.customRegimes, geminiApiKey: state.geminiApiKey || '' },
         uploads,
       };
+      const nextPushHash = JSON.stringify(body);
+      if (silent && nextPushHash === window.__lastPushedHash) {
+        setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
+        return;
+      }
+      window.__lastPushedHash = nextPushHash;
 
       try {
         await fetch(state.driveWebhookUrl, {
