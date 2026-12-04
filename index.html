@@ -204,6 +204,9 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <select id="headerJobSelector" onchange="selectJobById(this.value)" class="hidden px-2.5 py-1.5 rounded-lg bg-[#6B0F38] border border-white/20 text-xs font-semibold text-white max-w-[210px]"></select>
+            <button type="button" id="btnHeaderRename" onclick="openEditJobModal()" class="hidden px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Sửa tên lô</span>
+            </button>
             <button type="button" id="btnHeaderIssue" onclick="openIssueModal()" class="hidden px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
               <i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i><span>Báo sự cố / Trễ</span>
             </button>
@@ -343,14 +346,18 @@
                         </select>
                       </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div>
-                        <label for="mdHsCode" class="block font-bold text-[#881347] mb-1">Mã HS Code (8 số)</label>
-                        <input id="mdHsCode" type="text" placeholder="VD: 8443.32.90" oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-mono font-bold text-[#DB2777] border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+                        <label for="mdCustomer" class="block font-bold text-[#DB2777] mb-1">Tên Mặt hàng (Tên Folder)</label>
+                        <input id="mdCustomer" type="text" placeholder="VD: Giấy, Đũa, Máy in..." oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-bold text-[#881347] border border-pink-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
                       </div>
                       <div>
                         <label for="mdInvNo" class="block font-bold text-[#881347] mb-1">Số Invoice (Tên Folder)</label>
                         <input id="mdInvNo" type="text" placeholder="VD: WIN0910, AU0526" oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-mono font-bold border border-pink-200 rounded-lg" />
+                      </div>
+                      <div>
+                        <label for="mdHsCode" class="block font-bold text-[#881347] mb-1">Mã HS Code (8 số)</label>
+                        <input id="mdHsCode" type="text" placeholder="VD: 8443.32.90" oninput="syncMasterData()" class="w-full px-2.5 py-1.5 font-mono font-bold text-[#DB2777] border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
                       </div>
                     </div>
 
@@ -815,10 +822,12 @@
                   <label for="geminiApiKeyInput" class="block font-bold text-[#881347] mb-1">Gemini API Key (Lưu cục bộ trên trình duyệt này)</label>
                   <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 font-mono border border-pink-200 rounded-lg" />
                 </div>
-                <div class="flex gap-2">
+                <div class="flex flex-wrap gap-2">
                   <button type="button" onclick="saveGeminiApiKey()" class="px-4 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">Lưu API Key</button>
+                  <button type="button" onclick="testGeminiApiKey()" class="px-3.5 py-2 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white font-bold">Test kết nối AI</button>
                   <button type="button" onclick="clearGeminiApiKey()" class="px-3 py-2 rounded-lg border border-pink-200 text-slate-600 hover:bg-slate-50 font-bold">Xóa Key</button>
                 </div>
+                <div id="apiTestResult" class="hidden p-2.5 rounded-lg text-[11px] font-semibold"></div>
               </div>
             </div>
           </div>
@@ -1219,6 +1228,85 @@
         <div class="pt-3 border-t border-pink-100 flex justify-end gap-2">
           <button type="button" onclick="closeModal('changePassModal')" class="px-4 py-2 rounded-lg border border-pink-200 text-slate-700 font-bold">Hủy</button>
           <button type="submit" class="px-5 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold shadow-sm">Lưu Mật khẩu mới</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CUSTOMS DECLARATION SUMMARY POP-UP (PHIẾU LÊN TỜ KHAI ECUS)    -->
+  <!-- ===================================================================== -->
+  <div id="declarationModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border-2 border-[#DB2777]/40 overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
+      <div class="bg-[#881347] px-6 py-4 text-white flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#10B981] text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="file-check-2" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold uppercase tracking-wide">Phiếu Tổng hợp Thông tin Lên Tờ khai Hải quan (ECUS)</h3>
+            <p id="declModalSub" class="text-[11px] text-pink-200">Đã gom đủ chứng từ — Toàn bộ chỉ tiêu sẵn sàng truyền tờ khai</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('declarationModal')" class="p-1.5 rounded-lg text-pink-200 hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="declModalBody" class="p-5 space-y-4 overflow-y-auto scrollbar-thin text-xs"></div>
+      <div class="px-5 py-3.5 bg-[#FDF2F8] border-t border-pink-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-slate-500">Mẹo: Copy nhanh bản tóm tắt để gửi đội tờ khai qua Zalo / WeChat / Email</span>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="closeModal('declarationModal')" class="px-4 py-2 rounded-lg border border-pink-200 bg-white font-bold text-slate-700">Đóng</button>
+          <button type="button" onclick="copyDeclarationText()" class="px-4 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Sao chép toàn bộ gửi Đội Tờ khai</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: EDIT JOB NAME / FOLDER / MONTH / CATEGORY                      -->
+  <!-- ===================================================================== -->
+  <div id="editJobModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#FBCFE8] overflow-hidden animate-fade-in">
+      <div class="bg-[#881347] px-6 py-4 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold uppercase">Sửa Tên Lô hàng &amp; Tên Folder</h3>
+          <p class="text-[11px] text-pink-200">Cập nhật chuẩn tên Folder "Mặt hàng-Số INV" &amp; Tháng</p>
+        </div>
+        <button type="button" onclick="closeModal('editJobModal')" class="p-1.5 rounded-lg text-pink-200 hover:bg-white/10"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="submitEditJobModal(event)" class="p-5 space-y-3 text-xs">
+        <input id="ejJobId" type="hidden" />
+        <div>
+          <label for="ejCustomer" class="block font-bold text-[#881347] uppercase mb-1">Tên Mặt hàng (Đặt tên Folder) *</label>
+          <input id="ejCustomer" type="text" required oninput="updateEditFolderPreview()" placeholder="VD: Giấy, Đũa, Máy in Godex..." class="w-full px-3 py-2 text-sm font-bold border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ejInvNo" class="block font-bold text-[#DB2777] uppercase mb-1">Số Invoice (INV No)</label>
+            <input id="ejInvNo" type="text" oninput="updateEditFolderPreview()" placeholder="VD: WIN0910, AU0526" class="w-full px-3 py-2 text-sm font-mono font-bold border border-pink-200 rounded-lg" />
+          </div>
+          <div>
+            <label for="ejJobNo" class="block font-bold text-[#881347] uppercase mb-1">Mã Job No *</label>
+            <input id="ejJobNo" type="text" required class="w-full px-3 py-2 text-sm font-mono font-bold border border-pink-200 rounded-lg" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ejShipMonth" class="block font-bold text-[#881347] uppercase mb-1">Tháng Folder</label>
+            <input id="ejShipMonth" type="month" class="w-full px-3 py-2 text-sm border border-pink-200 rounded-lg font-semibold" />
+          </div>
+          <div>
+            <label for="ejCategory" class="block font-bold text-[#881347] uppercase mb-1">Nhóm hàng Aurora</label>
+            <select id="ejCategory" class="w-full px-2.5 py-2 text-sm bg-white border border-pink-200 rounded-lg font-semibold"></select>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-[#FDF2F8] border border-pink-200 text-[#881347]">
+          Tên Folder mới sẽ là: <strong id="ejFolderPreview" class="text-[#DB2777]">—</strong>
+        </div>
+        <div class="pt-3 border-t border-pink-100 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('editJobModal')" class="px-4 py-2 rounded-lg border border-pink-200 text-slate-700 font-bold">Hủy</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold shadow-sm">Lưu tên mới</button>
         </div>
       </form>
     </div>
@@ -1850,7 +1938,7 @@
 
       const reader = new FileReader();
       reader.onload = async () => {
-        const b64 = typeof reader.result === 'string' && file.size < 3500000 ? reader.result.split(',')[1] : null;
+        const b64 = typeof reader.result === 'string' && file.size < 12000000 ? reader.result.split(',')[1] : null;
         const now = new Date();
         const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
         const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -1876,23 +1964,19 @@
           try {
             statusBox.textContent = `AI Gemini đang đọc "${file.name}" để tự bóc tách toàn bộ thông tin lô hàng...`;
             const memCtx = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
-            const promptText = `You are Aurora Financials Logistics AI. Read this shipping document (B/L, SO, Booking, SC, or Invoice) and return ONLY valid JSON with keys: customer (short Vietnamese or English product name for folder, e.g. "Giấy", "Đũa", "Máy in Godex"), invNo (invoice or PO/ref code if present), category (one of PAPER, ELECTRONICS, CHOPSTICKS, STATUE, TEXTILE, OOG_MACHINERY, SOFTWARE), incoterms (EXW/FOB/C&F/CIF/DDP), origin, pod, hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtyInv (number), qtyBl (number), gwBl (number), netWeight (number), valInv (number), shipper, seller. Aurora Memory:\n${memCtx}`;
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: file.type || 'application/pdf', data: b64 } }] }],
-              }),
-            });
-            const data = await res.json();
-            const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const promptText = `You are Aurora Financials Logistics AI. Read this shipping document (B/L, SO, Booking, SC, or Invoice) and return ONLY valid JSON with keys: customer (short product name for folder, e.g. "Giấy", "Đũa", "Máy in Godex"), invNo (invoice or PO/ref code if present), category (one of PAPER, ELECTRONICS, CHOPSTICKS, STATUE, TEXTILE, OOG_MACHINERY, SOFTWARE), incoterms (EXW/FOB/C&F/CIF/DDP), origin, pod, hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtyInv (number), qtyBl (number), gwBl (number), netWeight (number), valInv (number), shipper, seller. Leave unknown strings as "" and unknown numbers as 0. Aurora Memory:\n${memCtx}`;
+            const safeMime = resolveSafeMime(file.name, file.type);
+            const raw = await callGeminiApi([
+              { text: promptText },
+              { inline_data: { mime_type: safeMime, data: b64 } },
+            ], true);
             const match = raw.match(/\{[\s\S]*\}/);
             if (match) {
               const p = JSON.parse(match[0]);
-              Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined && p[k] !== '') extracted[k] = p[k]; });
+              Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined && p[k] !== '' && p[k] !== 0) extracted[k] = p[k]; });
             }
           } catch (e) {
-            showToast('AI đọc gặp lỗi mạng/Key — đã tự tạo lô hàng từ tên file kèm chứng từ gốc.', 'warning');
+            showToast(`${e.message} — đã tạm tạo lô hàng từ tên file kèm chứng từ gốc.`, 'error');
           }
         }
 
@@ -2077,6 +2161,50 @@
       renderAll();
     }
 
+    function openEditJobModal(jobId) {
+      const target = jobId ? state.jobs.find((j) => j.id === jobId) : getActiveJob();
+      if (!target) return;
+      document.getElementById('ejJobId').value = target.id;
+      document.getElementById('ejCustomer').value = target.customer || '';
+      document.getElementById('ejInvNo').value = target.invNo || '';
+      document.getElementById('ejJobNo').value = target.jobNo || '';
+      document.getElementById('ejShipMonth').value = getJobMonthKey(target);
+      const catSel = document.getElementById('ejCategory');
+      catSel.innerHTML = Object.entries(getAllCategories()).map(([k, v]) =>
+        `<option value="${esc(k)}" ${k === target.category ? 'selected' : ''}>${esc(v.label)}</option>`
+      ).join('');
+      updateEditFolderPreview();
+      openModal('editJobModal');
+    }
+
+    function updateEditFolderPreview() {
+      const item = (document.getElementById('ejCustomer')?.value || '').trim();
+      const inv = (document.getElementById('ejInvNo')?.value || '').trim();
+      const preview = inv && !item.toLowerCase().includes(inv.toLowerCase()) ? `${item}-${inv}` : (item || '—');
+      const el = document.getElementById('ejFolderPreview');
+      if (el) el.textContent = `📁 ${preview}`;
+    }
+
+    function submitEditJobModal(event) {
+      event.preventDefault();
+      const id = document.getElementById('ejJobId').value;
+      const job = state.jobs.find((j) => j.id === id);
+      if (!job) return;
+      const oldName = getJobFolderName(job);
+      job.customer = document.getElementById('ejCustomer').value.trim() || job.customer;
+      job.invNo = document.getElementById('ejInvNo').value.trim();
+      job.jobNo = document.getElementById('ejJobNo').value.trim() || job.jobNo;
+      const mVal = document.getElementById('ejShipMonth').value;
+      if (mVal) job.shipMonth = mVal;
+      job.category = document.getElementById('ejCategory').value || job.category;
+
+      addLog(job, `Đổi tên Lô hàng / Folder từ "${oldName}" thành "${getJobFolderName(job)}".`, 'Sửa tên lô', 'info');
+      saveJobsWithoutBinaries();
+      closeModal('editJobModal');
+      renderAll();
+      showToast(`Đã đổi tên lô hàng thành "${getJobFolderName(job)}"!`, 'success');
+    }
+
     function deleteJobById(id) {
       const idx = state.jobs.findIndex((j) => j.id === id);
       if (idx === -1) return;
@@ -2169,7 +2297,7 @@
             type,
             mime: f.type || 'application/octet-stream',
             size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-            _b64: typeof reader.result === 'string' && f.size < 3500000 ? reader.result.split(',')[1] : null,
+            _b64: typeof reader.result === 'string' && f.size < 12000000 ? reader.result.split(',')[1] : null,
           };
           job.files.push(item);
           // Auto-tick Gate 10 docs if filename matches
@@ -2208,16 +2336,78 @@
       renderUploadedDocs();
     }
 
+    function resolveSafeMime(fileName, rawMime) {
+      if (rawMime && rawMime !== 'application/octet-stream') return rawMime;
+      const n = (fileName || '').toLowerCase();
+      if (n.endsWith('.pdf')) return 'application/pdf';
+      if (n.endsWith('.png')) return 'image/png';
+      if (n.endsWith('.webp')) return 'image/webp';
+      return 'image/jpeg';
+    }
+
+    async function callGeminiApi(parts, expectJson = true) {
+      const key = (state.geminiApiKey || '').trim();
+      if (!key) throw new Error('Chưa nhập Gemini API Key.');
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      let lastErr = 'Không thể kết nối Gemini API.';
+
+      for (const model of models) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const payload = { contents: [{ parts }] };
+        if (expectJson) payload.generationConfig = { responseMimeType: 'application/json' };
+        let res;
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        } catch (netErr) {
+          lastErr = `Lỗi mạng khi gọi ${model}: ${netErr.message}`;
+          continue;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data?.error?.message || `HTTP ${res.status}`;
+          lastErr = `Lỗi Google (${res.status} - ${model}): ${msg}`;
+          if (res.status === 404 || res.status === 429 || res.status === 503) continue;
+          throw new Error(lastErr);
+        }
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!text) {
+          lastErr = `AI (${model}) trả về rỗng (có thể file PDF quá mờ hoặc bị bảo vệ).`;
+          continue;
+        }
+        return text;
+      }
+      throw new Error(lastErr);
+    }
+
+    async function testGeminiApiKey() {
+      saveGeminiApiKey();
+      const box = document.getElementById('apiTestResult');
+      box.className = 'p-2.5 rounded-lg text-[11px] font-semibold bg-pink-50 border border-pink-200 text-[#881347]';
+      box.textContent = 'Đang kiểm tra kết nối tới Google Gemini...';
+      try {
+        await callGeminiApi([{ text: 'Reply with {"status":"ok"}' }], true);
+        box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-emerald-50 border border-emerald-300 text-emerald-800';
+        box.textContent = '✓ Kết nối Gemini API thành công! Bạn đã sẵn sàng cho AI đọc PDF & Ảnh chứng từ.';
+      } catch (err) {
+        box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-red-50 border border-red-300 text-red-700';
+        box.textContent = `✕ ${err.message} (Mẹo: nếu key dạng AQ... bị báo không hợp lệ, hãy copy lại key "...ZxJM" dạng AIzaSy... trong Google AI Studio!).`;
+      }
+    }
+
     async function runGeminiExtractOnUploaded() {
       const job = getActiveJob();
       if (!job) return;
       if (!state.geminiApiKey) {
-        showToast('Chưa có Gemini API Key — bạn có thể nhập tay trực tiếp hoặc dán Key trong mục "Team 4 người & AI Key".', 'warning');
+        showToast('Chưa có Gemini API Key — hãy dán Key trong mục "Team 4 người & AI Key".', 'warning');
         return;
       }
       const targetFile = job.files.find((f) => f._b64);
       if (!targetFile) {
-        showToast('Hãy kéo thả ít nhất 1 file PDF/Ảnh (<3.5MB) trong phiên hiện tại để AI đọc.', 'warning');
+        showToast('Hãy kéo thả lại file PDF/Ảnh (<10MB) vào khung tải file trong phiên hiện tại để AI đọc.', 'warning');
         return;
       }
 
@@ -2227,33 +2417,32 @@
 
       try {
         const memoryContext = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
-        const promptText = `You are Aurora Financials Logistics AI. Extract shipping data from this document and return ONLY valid JSON with keys: origin, pod, incoterms, hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtyInv (number), gwPkl (number), netWeight (number), valInv (number), shipper, seller. Aurora Memory:\n${memoryContext}`;
+        const promptText = `You are Aurora Financials Logistics AI. Extract shipping data from this document (B/L, SO, Invoice, PKL, AN, or EDO) and return ONLY valid JSON with keys: customer (short product name), invNo, origin, pod, incoterms (EXW/FOB/C&F/CIF/DDP), hsCode, blNo, vessel, contNo, sealNo, etd (YYYY-MM-DD), eta (YYYY-MM-DD), qtySc (number), qtyInv (number), qtyPkl (number), qtyBl (number), gwPkl (number), gwBl (number), gwEdo (number), netWeight (number), valSc (number), valInv (number), shipper, seller. Leave unknown strings as "" and unknown numbers as 0. Aurora Memory:\n${memoryContext}`;
 
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: targetFile.mime, data: targetFile._b64 } }] }],
-          }),
-        });
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const safeMime = resolveSafeMime(targetFile.name, targetFile.mime);
+        const raw = await callGeminiApi([
+          { text: promptText },
+          { inline_data: { mime_type: safeMime, data: targetFile._b64 } },
+        ], true);
+
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('Không đọc được JSON từ phản hồi AI.');
+        if (!jsonMatch) throw new Error('AI trả về định dạng chưa phải JSON.');
         const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed.invNo && !job.invNo) job.invNo = String(parsed.invNo);
         Object.keys(parsed).forEach((k) => {
-          if (parsed[k] !== null && parsed[k] !== undefined && parsed[k] !== '' && k in job.masterData) {
+          if (parsed[k] !== null && parsed[k] !== undefined && parsed[k] !== '' && parsed[k] !== 0 && k in job.masterData) {
             job.masterData[k] = parsed[k];
           }
         });
         saveJobsWithoutBinaries();
         populateMasterDataInputs();
+        syncHeader();
         renderCrossCheckAndTariff();
         renderGlobalEtaWarningBanner();
         addLog(job, `AI Gemini đã đọc & điền tự động dữ liệu từ file ${targetFile.name}.`, 'AI OCR ✓', 'success');
-        showToast('AI đã trích xuất xong dữ liệu từ chứng từ!', 'success');
+        showToast('AI đã đọc & điền xong dữ liệu từ chứng từ!', 'success');
       } catch (err) {
-        showToast('Không gọi được Gemini API (kiểm tra lại API Key hoặc mạng). Bạn vẫn có thể nhập tay bình thường.', 'error');
+        showToast(err.message || 'Không gọi được Gemini API.', 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Đọc &amp; Trích xuất từ File (Gemini API)</span>`;
@@ -2291,7 +2480,7 @@
       if (!job) return;
       const m = job.masterData;
       const map = {
-        mdOrigin: m.origin, mdPod: m.pod, mdIncoterms: m.incoterms, mdRegime: job.regime || 'PENDING', mdHsCode: m.hsCode, mdInvNo: job.invNo || '',
+        mdOrigin: m.origin, mdPod: m.pod, mdIncoterms: m.incoterms, mdRegime: job.regime || 'PENDING', mdCustomer: job.customer || '', mdHsCode: m.hsCode, mdInvNo: job.invNo || '',
         mdBlNo: m.blNo, mdVessel: m.vessel, mdContNo: m.contNo, mdSealNo: m.sealNo,
         mdEtd: m.etd, mdEta: m.eta, mdRevisedEta: m.revisedEta,
         mdQtySc: m.qtySc || '', mdQtyInv: m.qtyInv || '', mdQtyPkl: m.qtyPkl || '', mdQtyBl: m.qtyBl || '',
@@ -2306,6 +2495,8 @@
       if (!job) return;
       const num = (id) => parseFloat(document.getElementById(id).value) || 0;
       const str = (id) => document.getElementById(id).value.trim();
+      const newCust = str('mdCustomer');
+      if (newCust) job.customer = newCust;
       job.regime = str('mdRegime') || 'PENDING';
       job.invNo = str('mdInvNo');
       job.masterData = {
@@ -2318,6 +2509,8 @@
         valSc: num('mdValSc'), valInv: num('mdValInv'), shipper: str('mdShipper'), seller: str('mdSeller'),
       };
       saveJobsWithoutBinaries();
+      syncHeader();
+      renderJobsTable();
       renderGlobalEtaWarningBanner();
       renderCrossCheckAndTariff();
     }
@@ -2619,9 +2812,18 @@
             <span>${label}</span>
           </label>
         `;
+        const all4Ready = Boolean(g.inv && g.pkl && g.an && g.lcc);
         extraHtml = `
-          <div class="mt-2 p-3 rounded-lg bg-red-50/60 border border-red-200 space-y-2">
-            <div class="text-[11px] font-bold text-red-800">Tick đủ 4 chứng từ bắt buộc trước 2 ngày ETA để mở khóa Bước 10:</div>
+          <div class="mt-2 p-3 rounded-lg ${all4Ready ? 'bg-emerald-50/80 border-emerald-300' : 'bg-red-50/60 border-red-200'} border space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-[11px] font-bold ${all4Ready ? 'text-emerald-800' : 'text-red-800'}">
+                ${all4Ready ? '✓ Đã gom đủ 4/4 chứng từ bắt buộc — Sẵn sàng soạn thông tin lên tờ khai!' : 'Tick đủ 4 chứng từ bắt buộc trước 2 ngày ETA để mở khóa Bước 10:'}
+              </div>
+              <button type="button" onclick="openDeclarationPopup()" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all ${all4Ready ? 'bg-[#10B981] hover:bg-emerald-600 text-white' : 'bg-white border border-pink-300 text-[#881347] hover:bg-pink-50'}">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                <span>Soạn Phiếu Lên Tờ khai (Pop-up)</span>
+              </button>
+            </div>
             <div class="flex flex-wrap gap-2">
               ${docToggle('inv', 'Invoice')}
               ${docToggle('pkl', 'PKL')}
@@ -2711,10 +2913,148 @@
     function toggleGate10Doc(key) {
       const job = getActiveJob();
       if (!job) return;
+      const wasAll4 = Boolean(job.gate10Docs.inv && job.gate10Docs.pkl && job.gate10Docs.an && job.gate10Docs.lcc);
       job.gate10Docs[key] = !job.gate10Docs[key];
+      const isNowAll4 = Boolean(job.gate10Docs.inv && job.gate10Docs.pkl && job.gate10Docs.an && job.gate10Docs.lcc);
       saveJobsWithoutBinaries();
       renderPipeline16();
       renderGlobalEtaWarningBanner();
+      if (!wasAll4 && isNowAll4) {
+        addLog(job, 'Đã gom đủ 4 chứng từ (Invoice, PKL, AN, Hóa đơn LCC) — Tự động soạn Phiếu Lên Tờ khai.', 'Đủ 4 chứng từ ✓', 'success');
+        openDeclarationPopup();
+      }
+    }
+
+    function buildDeclarationSummaryText(job) {
+      const m = job.masterData;
+      const hsClean = (m.hsCode || '').replace(/\./g, '').trim();
+      const tf = state.tariff.find((t) => t.hs.replace(/\./g, '').startsWith(hsClean) && hsClean.length >= 4);
+      const val = m.valInv || m.valSc || 0;
+      const coCount = CO_CRITERIA.filter((c) => job.coChecks[c.id]).length;
+      const cat = getCategoryMeta(job.category);
+      const lines = [
+        `=== PHIẾU THÔNG TIN LÊN TỜ KHAI HẢI QUAN (AURORA) ===`,
+        `- Folder / Lô hàng: ${getJobFolderName(job)} (Job: ${job.jobNo})`,
+        `- Nhóm hàng: ${cat.label}`,
+        `- Loại hình Hải quan: ${job.regime === 'PENDING' ? 'Chưa chốt (cần chọn A11/A12/E31...)' : job.regime}`,
+        `- Điều kiện Incoterms: ${m.incoterms || 'Chưa nhập'}`,
+        `- Xuất xứ / Cảng đi (POL): ${m.origin || 'Chưa nhập'} -> Cảng đến (POD): ${m.pod || 'Chưa nhập'}`,
+        ``,
+        `[1. VẬN ĐƠN & VẬN TẢI]`,
+        `- Số Vận đơn (B/L gốc): ${m.blNo || 'Chưa nhập'}`,
+        `- Tên tàu / Số chuyến: ${m.vessel || 'Chưa nhập'}`,
+        `- Số Cont / Loại Cont: ${m.contNo || 'Chưa nhập'} | Số Seal: ${m.sealNo || 'Chưa nhập'}`,
+        `- ETD: ${m.etd || '—'} | ETA: ${getEffectiveEta(job) || '—'}${m.revisedEta ? ' (Đã cập nhật ETA mới)' : ''}`,
+        ``,
+        `[2. ĐỐI TÁC & CHỨNG TỪ]`,
+        `- Số Invoice: ${job.invNo || 'Chưa nhập'} | Trị giá: ${fmtNum(val, 2)} USD`,
+        `- Shipper (B/L): ${m.shipper || 'Chưa nhập'}`,
+        `- Seller (Invoice): ${m.seller || 'Chưa nhập'}${(m.shipper && m.seller && m.shipper.toLowerCase() !== m.seller.toLowerCase()) ? ' [LƯU Ý: GIAO DỊCH 3 BÊN]' : ''}`,
+        ``,
+        `[3. HÀNG HÓA, SỐ LƯỢNG, TRỌNG LƯỢNG & THUẾ]`,
+        `- Mã HS Code: ${m.hsCode || 'Chưa nhập'}`,
+        `- Số lượng hàng: Invoice=${fmtNum(m.qtyInv)} | PKL=${fmtNum(m.qtyPkl)} | B/L=${fmtNum(m.qtyBl)} | SC=${fmtNum(m.qtySc)}`,
+        `- Trọng lượng: Gross (PKL/BL/EDO) = ${fmtNum(m.gwPkl)} / ${fmtNum(m.gwBl)} / ${fmtNum(m.gwEdo)} KG | Net = ${fmtNum(m.netWeight)} KG`,
+        `- Biểu thuế tra cứu: ${tf ? `MFN ${tf.mfn}% | C/O FE ${tf.fe}% | VAT ${tf.vat}% (${tf.policy})` : 'Chưa khớp dòng Biểu thuế — cần kiểm tra lại mã HS'}`,
+        `- Kiểm tra C/O Form E: Đạt ${coCount}/6 tiêu chí`,
+        `- Giấy phép / Lưu ý chuyên ngành: ${(cat.permits || []).join('; ')}`,
+      ];
+      const mems = findMatchingMemories(job);
+      if (mems.length) {
+        lines.push(``, `[4. KINH NGHIỆM AI MEMORY CẦN LƯU Ý]`);
+        mems.forEach((mm, idx) => lines.push(`${idx + 1}. [${mm.keyword}] ${mm.note} (Từ: ${mm.author})`));
+      }
+      return lines.join('\n');
+    }
+
+    function openDeclarationPopup() {
+      const job = getActiveJob();
+      if (!job) return;
+      const m = job.masterData;
+      const g = job.gate10Docs || {};
+      const all4 = Boolean(g.inv && g.pkl && g.an && g.lcc);
+      const hsClean = (m.hsCode || '').replace(/\./g, '').trim();
+      const tf = state.tariff.find((t) => t.hs.replace(/\./g, '').startsWith(hsClean) && hsClean.length >= 4);
+      const val = m.valInv || m.valSc || 0;
+      const coCount = CO_CRITERIA.filter((c) => job.coChecks[c.id]).length;
+      const cat = getCategoryMeta(job.category);
+      const mems = findMatchingMemories(job);
+      const thirdParty = m.shipper && m.seller && m.shipper.toLowerCase() !== m.seller.toLowerCase();
+
+      document.getElementById('declModalSub').textContent = all4
+        ? `✓ Đủ 4/4 chứng từ (Invoice, PKL, AN, LCC) — Lô ${getJobFolderName(job)}`
+        : `Xem trước thông tin lên tờ khai (lưu ý: chưa tick đủ 4/4 chứng từ ở Bước 10) — Lô ${getJobFolderName(job)}`;
+
+      const row = (label, valStr, highlight = false) => `
+        <div class="p-2.5 rounded-lg bg-white border border-pink-100">
+          <div class="text-[10px] font-bold uppercase text-slate-400">${label}</div>
+          <div class="mt-0.5 font-bold ${highlight ? 'text-[#DB2777] font-mono' : 'text-slate-900'} break-words">${esc(valStr || '—')}</div>
+        </div>
+      `;
+
+      document.getElementById('declModalBody').innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 p-3 rounded-xl ${all4 ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-amber-50 border border-amber-300 text-amber-900'} font-bold">
+          <span>Bộ hồ sơ lên tờ khai:</span>
+          <span class="px-2 py-0.5 rounded ${g.inv ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-700'}">${g.inv ? '✓' : '✕'} Invoice</span>
+          <span class="px-2 py-0.5 rounded ${g.pkl ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-700'}">${g.pkl ? '✓' : '✕'} PKL</span>
+          <span class="px-2 py-0.5 rounded ${g.an ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-700'}">${g.an ? '✓' : '✕'} AN</span>
+          <span class="px-2 py-0.5 rounded ${g.lcc ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-700'}">${g.lcc ? '✓' : '✕'} Hóa đơn LCC</span>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[#FDF2F8]/70 border border-[#FBCFE8] space-y-2.5">
+          <div class="font-extrabold text-[#881347] uppercase text-[11px]">1. Thông tin chung &amp; Vận tải</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${row('Folder / Mặt hàng', getJobFolderName(job), true)}
+            ${row('Loại hình Hải quan', job.regime === 'PENDING' ? 'Chưa chốt (Chọn A11/A12/E31)' : job.regime, true)}
+            ${row('Incoterms', m.incoterms)}
+            ${row('Số B/L gốc', m.blNo, true)}
+            ${row('Tên tàu / Chuyến', m.vessel)}
+            ${row('Cont / Seal', `${m.contNo || '—'} / ${m.sealNo || '—'}`, true)}
+            ${row('POL → POD', `${m.origin || '—'} → ${m.pod || '—'}`)}
+            ${row('ETD / ETA', `${m.etd || '—'} / ${getEffectiveEta(job) || '—'}`)}
+            ${row('Số Invoice & Trị giá', `${job.invNo || '—'} • ${fmtNum(val, 2)} USD`, true)}
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[#FDF2F8]/70 border border-[#FBCFE8] space-y-2.5">
+          <div class="font-extrabold text-[#881347] uppercase text-[11px]">2. Hàng hóa, Số lượng, Trọng lượng &amp; Thuế suất</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${row('Mã HS Code (8 số)', m.hsCode, true)}
+            ${row('Số lượng (INV / PKL / B/L)', `${fmtNum(m.qtyInv)} / ${fmtNum(m.qtyPkl)} / ${fmtNum(m.qtyBl)}`)}
+            ${row('Gross / Net (KG)', `${fmtNum(m.gwPkl)} / ${fmtNum(m.netWeight)} KG`)}
+            ${row('Shipper (B/L)', m.shipper)}
+            ${row('Seller (Invoice)', m.seller + (thirdParty ? ' (3 bên!)' : ''))}
+            ${row('C/O Form E', `Đạt ${coCount}/6 tiêu chí`, coCount === 6)}
+          </div>
+          <div class="p-2.5 rounded-lg bg-white border border-pink-200">
+            <div class="font-bold text-[#881347]">Thuế suất theo Biểu thuế Aurora:</div>
+            <div class="mt-0.5 text-slate-700">${tf ? `Thuế NK MFN: <strong>${tf.mfn}%</strong> • Thuế C/O FE: <strong class="text-emerald-700">${tf.fe}%</strong> • VAT: <strong>${tf.vat}%</strong> — ${esc(tf.policy)}` : 'Chưa tìm thấy mã HS trong Biểu thuế — vui lòng kiểm tra lại.'}</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-white border border-pink-200">
+            <div class="font-bold text-[#881347]">Giấy phép / Lưu ý chuyên ngành (${esc(cat.label)}):</div>
+            <div class="mt-0.5 text-slate-700">${esc((cat.permits || []).join(' • '))}</div>
+          </div>
+        </div>
+
+        ${mems.length ? `
+          <div class="p-3 rounded-xl bg-pink-50 border border-pink-300 space-y-1">
+            <div class="font-extrabold text-[#DB2777] uppercase text-[11px]">3. Kinh nghiệm AI Memory cần nhớ khi lên tờ khai</div>
+            ${mems.map((mm) => `<div class="text-slate-800">• <strong>[${esc(mm.keyword)}]</strong> ${esc(mm.note)} <span class="text-slate-500">(${esc(mm.author)})</span></div>`).join('')}
+          </div>
+        ` : ''}
+
+        <div>
+          <label for="declCopyTextarea" class="block text-[11px] font-bold uppercase text-[#881347] mb-1">Bản văn bản tóm tắt (Có thể chỉnh sửa nhanh rồi Copy gửi Đội Tờ khai)</label>
+          <textarea id="declCopyTextarea" rows="7" class="w-full p-2.5 font-mono text-[11px] bg-slate-50 border border-pink-200 rounded-xl text-slate-800">${esc(buildDeclarationSummaryText(job))}</textarea>
+        </div>
+      `;
+
+      openModal('declarationModal');
+    }
+
+    function copyDeclarationText() {
+      const ta = document.getElementById('declCopyTextarea');
+      if (ta) copyTextValue(ta.value, 'Đã sao chép Phiếu Thông tin Lên Tờ khai!');
     }
 
     function updateVesselStatus(val) {
@@ -3510,7 +3850,8 @@ function doPost(e) {
                             <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
                             <span>Tài liệu trong Folder (${(j.files || []).length} file)</span>
                           </button>
-                          <div class="flex gap-1.5">
+                          <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="openEditJobModal('${j.id}')" class="px-2.5 py-1 rounded-lg border border-pink-300 bg-white text-[#881347] hover:bg-pink-50 font-bold">Sửa tên</button>
                             <button type="button" onclick="selectJobById('${j.id}')" class="px-3 py-1 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">Mở kiểm tra</button>
                             <button type="button" onclick="deleteJobById('${j.id}')" class="px-2 py-1 rounded-lg border border-pink-200 bg-white text-slate-500 hover:text-red-600 font-bold">Xóa</button>
                           </div>
@@ -3579,6 +3920,7 @@ function doPost(e) {
 
       const sel = document.getElementById('headerJobSelector');
       const btnIss = document.getElementById('btnHeaderIssue');
+      const btnRen = document.getElementById('btnHeaderRename');
       const sum = document.getElementById('headerJobSummary');
 
       if (state.jobs.length) {
@@ -3589,14 +3931,14 @@ function doPost(e) {
       }
 
       if (!job) {
-        btnIss.classList.add('hidden');
+        btnIss.classList.add('hidden'); if (btnRen) btnRen.classList.add('hidden');
         sum.innerHTML = `Chưa chọn lô hàng — Bấm <strong>+ Thêm Lô hàng Mới</strong> để bắt đầu.`;
         document.getElementById('workspaceEmptyState').classList.remove('hidden');
         document.getElementById('workspaceActiveContainer').classList.add('hidden');
         return;
       }
 
-      btnIss.classList.remove('hidden');
+      btnIss.classList.remove('hidden'); if (btnRen) btnRen.classList.remove('hidden');
       document.getElementById('workspaceEmptyState').classList.add('hidden');
       document.getElementById('workspaceActiveContainer').classList.remove('hidden');
       sum.innerHTML = `<strong>${esc(job.jobNo)}</strong> • ${esc(job.customer)} • <span class="text-pink-200">${esc(getCategoryMeta(job.category)?.label || '')}</span> • ETA: <strong>${esc(getEffectiveEta(job) || 'Chưa chốt')}</strong>`;
