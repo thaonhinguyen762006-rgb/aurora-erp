@@ -69,7 +69,7 @@
         <div class="px-6 pt-4 pb-1">
           <div class="grid grid-cols-2 p-1 rounded-xl bg-[#FDF2F8] border border-[#FBCFE8]">
             <button type="button" id="authTabLogin" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs font-bold bg-[#DB2777] text-white transition-all">Đăng nhập</button>
-            <button type="button" id="authTabCreate" onclick="switchAuthTab('create')" class="py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all">+ Tạo tài khoản (Team 4 người)</button>
+            <button type="button" id="authTabCreate" onclick="switchAuthTab('create')" class="py-2 rounded-lg text-xs font-bold text-[#881347] hover:bg-white/60 transition-all">+ Tạo tài khoản</button>
           </div>
         </div>
 
@@ -91,7 +91,10 @@
 
           <!-- Quick account selector -->
           <div class="pt-3 border-t border-pink-100">
-            <div class="text-[11px] font-bold text-slate-500 mb-2">Chọn nhanh tài khoản (mặc định lần đầu: 1234):</div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-bold text-slate-500">Chọn nhanh tài khoản (mặc định: 1234):</span>
+              <span id="loginDriveSyncStatus" class="text-[10px] font-bold text-[#DB2777]"></span>
+            </div>
             <div id="quickLoginAccounts" class="grid grid-cols-2 gap-2"></div>
           </div>
         </form>
@@ -164,7 +167,7 @@
           <span id="sbMemoryCount" class="ml-auto text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-white/15">0</span>
         </button>
         <button type="button" data-nav="team" onclick="switchSidebarView('team')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-pink-100/90 hover:bg-white/10 text-left">
-          <i data-lucide="users" class="w-4 h-4 shrink-0"></i><span class="truncate">Team 4 người &amp; AI Key</span>
+          <i data-lucide="users" class="w-4 h-4 shrink-0"></i><span class="truncate">Tài khoản &amp; Kết nối AI</span>
         </button>
       </nav>
 
@@ -203,6 +206,9 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <span id="liveCloudSyncPill" class="hidden px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 text-[11px] font-bold items-center gap-1.5">
+              <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i><span id="liveCloudSyncText">Đồng bộ Cloud</span>
+            </span>
             <select id="headerJobSelector" onchange="selectJobById(this.value)" class="hidden px-2.5 py-1.5 rounded-lg bg-[#6B0F38] border border-white/20 text-xs font-semibold text-white max-w-[210px]"></select>
             <button type="button" id="btnHeaderRename" onclick="openEditJobModal()" class="hidden px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1">
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Sửa tên lô</span>
@@ -746,6 +752,13 @@
               </button>
             </div>
           </div>
+          <div class="bg-white rounded-xl border border-[#FBCFE8] p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
+            <div class="relative flex-1 min-w-[220px]">
+              <i data-lucide="search" class="w-4 h-4 text-pink-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="tariffSearchInput" type="text" oninput="renderTariffTable()" placeholder="Tìm nhanh trong Biểu thuế theo Mã HS (VD: 6913, 4811, 8443) hoặc Tên hàng..." class="w-full pl-9 pr-3 py-1.5 text-xs border border-pink-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+            </div>
+            <span id="tariffShowingMeta" class="text-[11px] font-bold text-[#881347]"></span>
+          </div>
           <div class="bg-white rounded-xl border border-[#FBCFE8] shadow-sm overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs min-w-[820px]">
               <thead>
@@ -789,7 +802,7 @@
             <div class="lg:col-span-7 bg-white rounded-xl border border-[#FBCFE8] shadow-sm overflow-hidden">
               <div class="px-5 py-3.5 bg-[#881347] text-white flex items-center justify-between">
                 <div>
-                  <h3 class="text-xs font-bold uppercase">Quản lý Tài khoản Team (4 người)</h3>
+                  <h3 class="text-xs font-bold uppercase">Quản lý Tài khoản Nhân sự</h3>
                   <p class="text-[11px] text-pink-200">Chỉ tài khoản vai trò CEO (Chị Thư) mới có quyền duyệt cuối Bước 11</p>
                 </div>
               </div>
@@ -842,9 +855,14 @@
                 <h3 class="text-xs font-bold uppercase">Kết nối &amp; Tự động đẩy sang Google Drive Tổng của Công ty</h3>
                 <p class="text-[11px] text-pink-200">Tự tạo Folder theo Tháng → "Mặt hàng - Số INV", đẩy thẳng PDF/Ảnh chứng từ &amp; đồng bộ 4 máy (Miễn phí 100%)</p>
               </div>
-              <button type="button" onclick="openDriveScriptModal()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1.5">
-                <i data-lucide="code-2" class="w-3.5 h-3.5"></i> Lấy mã kết nối Google Drive (Cài 1 lần)
-              </button>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="copyTeamSyncLink()" class="px-3 py-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm">
+                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Copy Link gửi Team (Tự đồng bộ điện thoại / máy khác)
+                </button>
+                <button type="button" onclick="openDriveScriptModal()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1.5">
+                  <i data-lucide="code-2" class="w-3.5 h-3.5"></i> Lấy mã kết nối Google Drive
+                </button>
+              </div>
             </div>
             <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-end text-xs">
               <div class="lg:col-span-6">
@@ -1449,9 +1467,34 @@
       expandedJobDocs: {},
     };
 
-    function saveAll() {
+    function scheduleCloudPush() {
+      if (!state.driveWebhookUrl || !state.driveAutoSync) return;
+      state.lastLocalMutationAt = Date.now();
+      setCloudPill('Đang đồng bộ...', false);
+      clearTimeout(window.__auroraDriveTimer);
+      window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), 1000);
+    }
+
+    function setCloudPill(text, ok = true) {
+      const pill = document.getElementById('liveCloudSyncPill');
+      const txt = document.getElementById('liveCloudSyncText');
+      if (!pill || !txt) return;
+      if (!state.driveWebhookUrl) { pill.classList.add('hidden'); pill.classList.remove('inline-flex'); return; }
+      pill.classList.remove('hidden');
+      pill.classList.add('inline-flex');
+      pill.className = ok
+        ? 'inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 text-[11px] font-bold items-center gap-1.5'
+        : 'inline-flex px-2.5 py-1 rounded-full bg-amber-500/25 border border-amber-300/50 text-amber-100 text-[11px] font-bold items-center gap-1.5';
+      txt.textContent = text;
+    }
+
+    function saveAll(skipCloud = false) {
       try {
-        localStorage.setItem(KEYS.JOBS, JSON.stringify(state.jobs));
+        const cleanJobs = state.jobs.map((j) => ({
+          ...j,
+          files: (j.files || []).map((f) => ({ id: f.id, name: f.name, type: f.type, mime: f.mime, size: f.size })),
+        }));
+        localStorage.setItem(KEYS.JOBS, JSON.stringify(cleanJobs));
         localStorage.setItem(KEYS.TEAM, JSON.stringify(state.team));
         localStorage.setItem(KEYS.TARIFF, JSON.stringify(state.tariff));
         localStorage.setItem(KEYS.MEMORY, JSON.stringify(state.memory));
@@ -1461,6 +1504,7 @@
         localStorage.setItem(KEYS.DRIVE_URL, state.driveWebhookUrl || '');
         localStorage.setItem(KEYS.DRIVE_AUTO, state.driveAutoSync ? '1' : '0');
       } catch (e) {}
+      if (!skipCloud) scheduleCloudPush();
     }
 
     function loadAll() {
@@ -1485,7 +1529,8 @@
         if (u) { const p = JSON.parse(u); if (p && p.code) state.currentUser = p; }
         state.geminiApiKey = localStorage.getItem(KEYS.API) || '';
         state.driveWebhookUrl = localStorage.getItem(KEYS.DRIVE_URL) || '';
-        state.driveAutoSync = localStorage.getItem(KEYS.DRIVE_AUTO) === '1';
+        const savedAuto = localStorage.getItem(KEYS.DRIVE_AUTO);
+        state.driveAutoSync = savedAuto === null ? Boolean(state.driveWebhookUrl) : savedAuto === '1';
         if (state.jobs.length) state.activeJobId = state.jobs[0].id;
       } catch (e) {}
     }
@@ -1718,6 +1763,7 @@
 
       state.team.push({ code, name, pass, role });
       saveAll();
+      if (state.driveWebhookUrl) pushToCompanyDrive(true);
       renderQuickLoginAccounts();
       renderTeamView();
 
@@ -1737,6 +1783,7 @@
       if (state.team.length <= 1) { showToast('Cần giữ lại ít nhất 1 tài khoản.', 'warning'); return; }
       state.team = state.team.filter((t) => t.code !== code);
       saveAll();
+      if (state.driveWebhookUrl) pushToCompanyDrive(true);
       renderTeamView();
       renderQuickLoginAccounts();
       showToast(`Đã xóa tài khoản ${code}.`, 'info');
@@ -2645,7 +2692,7 @@ Aurora Memory:\n${memoryContext}`;
       const job = getActiveJob();
       if (!job) return;
       if (!state.geminiApiKey) {
-        showToast('Chưa có Gemini API Key — hãy dán Key trong mục "Team 4 người & AI Key".', 'warning');
+        showToast('Chưa có Gemini API Key — hãy dán Key trong mục "Tài khoản & Kết nối AI".', 'warning');
         return;
       }
       const readyFiles = job.files.filter((f) => f._b64);
@@ -3480,38 +3527,52 @@ Aurora Memory:\n${memoryContext}`;
       const reader = new FileReader();
       reader.onload = () => {
         const lines = String(reader.result || '').split(/\r?\n/).filter((l) => l.trim());
-        let added = 0;
+        const imported = [];
         lines.forEach((line, i) => {
           const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-          if (i === 0 && cols[0].toLowerCase().includes('hs')) return;
+          if (i === 0 && (cols[0].toLowerCase().includes('hs') || cols[0].toLowerCase().includes('ma_'))) return;
           if (cols.length >= 2 && cols[0]) {
-            state.tariff.unshift({
+            imported.push({
               hs: cols[0], desc: cols[1] || '',
               mfn: parseFloat(cols[2]) || 0, fe: parseFloat(cols[3]) || 0, vat: parseFloat(cols[4]) || 8,
               policy: cols[5] || '',
             });
-            added++;
           }
         });
-        saveAll();
-        renderTariffTable();
-        showToast(`Đã nạp ${added} dòng từ file CSV Biểu thuế!`, 'success');
+        if (imported.length) {
+          state.tariff = imported;
+          saveAll();
+          renderTariffTable();
+          renderCrossCheckAndTariff();
+          showToast(`Đã nạp thành công ${imported.length.toLocaleString('vi-VN')} mã HS từ file CSV Biểu thuế!`, 'success');
+        }
       };
       reader.readAsText(file);
       event.target.value = '';
     }
 
     function renderTariffTable() {
-      document.getElementById('sbTariffCount').textContent = String(state.tariff.length);
-      document.getElementById('tariffTableBody').innerHTML = state.tariff.map((t, i) => `
+      document.getElementById('sbTariffCount').textContent = state.tariff.length.toLocaleString('vi-VN');
+      const q = (document.getElementById('tariffSearchInput')?.value || '').trim().toLowerCase();
+      const matched = [];
+      for (let i = 0; i < state.tariff.length; i++) {
+        const t = state.tariff[i];
+        if (!q || t.hs.replace(/\./g, '').toLowerCase().includes(q.replace(/\./g, '')) || t.hs.toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q) || (t.policy || '').toLowerCase().includes(q)) {
+          matched.push({ t, idx: i });
+        }
+      }
+      const slice = matched.slice(0, 80);
+      const metaEl = document.getElementById('tariffShowingMeta');
+      if (metaEl) metaEl.textContent = `Đang hiện ${slice.length}/${matched.length.toLocaleString('vi-VN')} mã HS`;
+      document.getElementById('tariffTableBody').innerHTML = slice.map(({ t, idx }) => `
         <tr class="hover:bg-[#FDF2F8]/50">
-          <td class="py-2.5 px-4 font-mono font-extrabold text-[#881347]">${esc(t.hs)}</td>
+          <td class="py-2.5 px-4 font-mono font-extrabold text-[#881347] whitespace-nowrap">${esc(t.hs)}</td>
           <td class="py-2.5 px-4 font-semibold">${esc(t.desc)}</td>
           <td class="py-2.5 px-4 text-center font-bold">${t.mfn}%</td>
           <td class="py-2.5 px-4 text-center font-bold text-[#10B981]">${t.fe}%</td>
           <td class="py-2.5 px-4 text-center">${t.vat}%</td>
           <td class="py-2.5 px-4 text-slate-600">${esc(t.policy)}</td>
-          <td class="py-2.5 px-4 text-right"><button type="button" onclick="deleteTariffRow(${i})" class="text-slate-400 hover:text-red-500 font-bold">Xóa</button></td>
+          <td class="py-2.5 px-4 text-right"><button type="button" onclick="deleteTariffRow(${idx})" class="text-slate-400 hover:text-red-500 font-bold">Xóa</button></td>
         </tr>
       `).join('');
     }
@@ -3674,7 +3735,7 @@ function doPost(e) {
     async function pushToCompanyDrive(silent = false) {
       if (!state.driveWebhookUrl) {
         if (!silent) {
-          showToast('Chưa gắn link Google Drive tổng! Hãy vào mục "Team 4 người & AI Key" để lấy mã kết nối cài 1 lần.', 'warning');
+          showToast('Chưa gắn link Google Drive tổng! Hãy vào mục "Tài khoản & Kết nối AI" để lấy mã kết nối cài 1 lần.', 'warning');
           switchSidebarView('team');
         }
         return;
@@ -3710,15 +3771,96 @@ function doPost(e) {
           body: JSON.stringify(body),
         });
         state.jobs.forEach((j) => (j.files || []).forEach((f) => { if (f._b64) f._syncedDrive = true; }));
-        if (!silent) showToast('Đã đẩy toàn bộ Folder Tháng & Chứng từ lên Google Drive tổng của công ty!', 'success');
+        setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
+        if (!silent) showToast('Đã đồng bộ toàn bộ dữ liệu & Folder lên Cloud thành công!', 'success');
       } catch (err) {
         if (!silent) showToast('Không thể kết nối tới link Google Drive tổng. Vui lòng kiểm tra lại URL Web App.', 'error');
       }
     }
 
+    function copyTeamSyncLink() {
+      if (!state.driveWebhookUrl) {
+        showToast('Hãy dán và lưu Link Google Drive tổng trước khi tạo Link chia sẻ cho Team!', 'warning');
+        return;
+      }
+      const base = window.location.origin + window.location.pathname;
+      const shareUrl = `${base}?drive=${encodeURIComponent(state.driveWebhookUrl)}`;
+      copyTextValue(shareUrl, 'Đã sao chép Link đồng bộ cho Team! Gửi link này qua Zalo cho cả 4 máy/điện thoại mở là tự có đủ tài khoản & lô hàng.');
+    }
+
+    async function autoBootstrapFromDrive() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const driveFromUrl = params.get('drive');
+        if (driveFromUrl && driveFromUrl.startsWith('https://script.google.com/')) {
+          state.driveWebhookUrl = driveFromUrl.trim();
+          state.driveAutoSync = true;
+          saveAll();
+        }
+      } catch (e) {}
+
+      if (!state.driveWebhookUrl) return;
+      const stEl = document.getElementById('loginDriveSyncStatus');
+      if (stEl) stEl.textContent = 'Đang đồng bộ từ Drive...';
+      try {
+        const res = await fetchWithTimeout(state.driveWebhookUrl, {}, 12000);
+        const data = await res.json();
+        if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+        if (Array.isArray(data.jobs)) state.jobs = data.jobs;
+        if (Array.isArray(data.tariff) && data.tariff.length) state.tariff = data.tariff;
+        if (Array.isArray(data.memory)) state.memory = data.memory;
+        if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
+        if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+        if (state.jobs.length && !state.activeJobId) state.activeJobId = state.jobs[0].id;
+        saveAll(true);
+        renderQuickLoginAccounts();
+        if (state.currentUser) renderAll();
+        setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
+        if (stEl) stEl.textContent = '✓ Đã đồng bộ Cloud';
+      } catch (e) {
+        if (stEl) stEl.textContent = '';
+      }
+    }
+
+    function startRealtimeCloudSyncLoop() {
+      if (window.__auroraSyncInterval) clearInterval(window.__auroraSyncInterval);
+      const silentPull = async () => {
+        if (!state.driveWebhookUrl || !state.driveAutoSync) return;
+        // Do not overwrite while user is typing in an input/textarea or right after a local save
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (state.lastLocalMutationAt && Date.now() - state.lastLocalMutationAt < 5000) return;
+        try {
+          const res = await fetchWithTimeout(state.driveWebhookUrl, {}, 10000);
+          const data = await res.json();
+          let changed = false;
+          const nextHash = JSON.stringify({ j: data.jobs || [], t: data.team || [], m: data.memory || [] });
+          if (nextHash !== window.__lastCloudHash) {
+            window.__lastCloudHash = nextHash;
+            changed = true;
+          }
+          if (changed) {
+            if (Array.isArray(data.team) && data.team.length) state.team = data.team;
+            if (Array.isArray(data.jobs)) state.jobs = data.jobs;
+            if (Array.isArray(data.tariff) && data.tariff.length) state.tariff = data.tariff;
+            if (Array.isArray(data.memory)) state.memory = data.memory;
+            if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
+            if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+            if (state.jobs.length && !state.jobs.some((j) => j.id === state.activeJobId)) state.activeJobId = state.jobs[0].id;
+            saveAll(true);
+            renderQuickLoginAccounts();
+            if (state.currentUser) renderAll();
+          }
+          setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
+        } catch (e) {}
+      };
+      window.__auroraSyncInterval = setInterval(silentPull, 15000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) silentPull(); });
+    }
+
     async function pullFromCompanyDrive() {
       if (!state.driveWebhookUrl) {
-        showToast('Chưa gắn link Google Drive tổng trong mục "Team 4 người & AI Key".', 'warning');
+        showToast('Chưa gắn link Google Drive tổng trong mục "Tài khoản & Kết nối AI".', 'warning');
         switchSidebarView('team');
         return;
       }
@@ -3732,7 +3874,7 @@ function doPost(e) {
         if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
         if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
         state.activeJobId = state.jobs.length ? state.jobs[0].id : null;
-        saveAll();
+        saveAll(true);
         renderAll();
         showToast('Đã đồng bộ dữ liệu mới nhất từ Google Drive tổng của công ty!', 'success');
       } catch (err) {
@@ -4221,6 +4363,8 @@ function doPost(e) {
       loadAll();
       setupDragAndDrop();
       applyAuthUI();
+      autoBootstrapFromDrive();
+      startRealtimeCloudSyncLoop();
     });
   </script>
 </body>
