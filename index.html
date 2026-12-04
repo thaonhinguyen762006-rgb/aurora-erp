@@ -78,7 +78,7 @@
           <div id="loginErrorBox" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-[#EF4444]"></div>
           <div>
             <label for="loginNameInput" class="block text-xs font-bold text-[#881347] uppercase mb-1">Tên hoặc Mã nhân viên</label>
-            <input id="loginNameInput" type="text" required placeholder="VD: Chị Thư hoặc AUR-01" class="w-full px-3 py-2.5 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30 focus:border-[#DB2777]" />
+            <input id="loginNameInput" type="text" required placeholder="VD: Ms Teresa Thư hoặc AUR-01" class="w-full px-3 py-2.5 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30 focus:border-[#DB2777]" />
           </div>
           <div>
             <label for="loginPassInput" class="block text-xs font-bold text-[#881347] uppercase mb-1">Mật khẩu</label>
@@ -104,7 +104,7 @@
           <div id="gateCreateError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-[#EF4444]"></div>
           <div>
             <label for="gateNewName" class="block text-xs font-bold text-[#881347] uppercase mb-1">Tên nhân viên *</label>
-            <input id="gateNewName" type="text" required placeholder="VD: Lan Anh, Minh, Chị Thư..." class="w-full px-3 py-2 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
+            <input id="gateNewName" type="text" required placeholder="VD: Lan Anh, Minh, Ms Teresa Thư..." class="w-full px-3 py-2 text-sm border border-pink-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#DB2777]/30" />
           </div>
           <div>
             <label for="gateNewPass" class="block text-xs font-bold text-[#881347] uppercase mb-1">Mật khẩu tự đặt *</label>
@@ -114,7 +114,7 @@
             <label for="gateNewRole" class="block text-xs font-bold text-[#881347] uppercase mb-1">Vai trò trong công ty</label>
             <select id="gateNewRole" class="w-full px-3 py-2 text-sm bg-white border border-pink-200 rounded-xl font-medium">
               <option value="STAFF">Staff</option>
-              <option value="CEO">CEO</option>
+              <option value="CFO">CFO</option>
             </select>
           </div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-sm font-bold shadow-md transition-colors">
@@ -803,7 +803,7 @@
               <div class="px-5 py-3.5 bg-[#881347] text-white flex items-center justify-between">
                 <div>
                   <h3 class="text-xs font-bold uppercase">Quản lý Tài khoản Nhân sự</h3>
-                  <p class="text-[11px] text-pink-200">Chỉ tài khoản vai trò CEO (Chị Thư) mới có quyền duyệt cuối Bước 11</p>
+                  <p class="text-[11px] text-pink-200">Chỉ tài khoản vai trò CFO (Ms Teresa Thư) mới có quyền duyệt cuối Bước 11</p>
                 </div>
               </div>
               <div class="p-4 space-y-4 text-xs">
@@ -813,7 +813,7 @@
                   <input id="teamNewPass" type="password" required minlength="3" placeholder="Mật khẩu" class="px-2.5 py-2 border border-pink-200 rounded-lg" />
                   <select id="teamNewRole" class="px-2.5 py-2 bg-white border border-pink-200 rounded-lg font-semibold">
                     <option value="STAFF">Staff</option>
-                    <option value="CEO">CEO</option>
+                    <option value="CFO">CFO</option>
                   </select>
                   <button type="submit" class="px-3 py-2 rounded-lg bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">+ Thêm người</button>
                 </form>
@@ -1340,6 +1340,8 @@
     // =========================================================================
     // CONSTANTS & AURORA DOMAIN KNOWLEDGE
     // =========================================================================
+    const DEFAULT_COMPANY_DRIVE_URL = 'https://script.google.com/macros/s/AKfycbyJBK26mIbFcEMF0kM9AOhqUzP5r5YRZhA6333EO8US4IGeJEaBT7ZE733uL5UCPmYI/exec';
+
     const KEYS = {
       JOBS: 'aurora_v1_jobs',
       TEAM: 'aurora_v1_team',
@@ -1410,7 +1412,7 @@
       { n: 8, phase: 2, title: 'Đợi chờ Arrival Notice (AN) & Theo dõi Tàu trễ / Kẹt cảng', desc: 'Cập nhật AN, theo dõi trạng thái tàu đúng lịch hay bị trễ / kẹt cảng.', physicalOnly: true, isAnStep: true },
       { n: 9, phase: 2, title: 'Có AN → Đóng LCC, Email hãng tàu + UNC Kế toán → Follow lấy EDO', desc: 'Lấy thông tin phí LCC từ AN, gửi UNC cùng Kế toán và theo dõi nhận EDO.', physicalOnly: true },
       { n: 10, phase: 3, title: 'Trước ETA 2 ngày: Gom đủ Invoice / PKL / AN / Hóa đơn LCC → Lên tờ khai', desc: 'Cổng kiểm soát bắt buộc: Đủ 4 chứng từ mới mở khóa lên tờ khai.', isGate10: true },
-      { n: 11, phase: 3, title: 'Đọc tờ khai - Check tờ khai - Chị Thư (CEO) Duyệt cuối', desc: 'Kiểm tra kỹ mã HS, thuế suất, trị giá rồi trình Chị Thư (CEO) phê duyệt.', isCfoStep: true },
+      { n: 11, phase: 3, title: 'Đọc tờ khai - Check tờ khai - Ms Teresa Thư (CFO) Duyệt cuối', desc: 'Kiểm tra kỹ mã HS, thuế suất, trị giá rồi trình Ms Teresa Thư (CFO) phê duyệt.', isCfoStep: true },
       { n: 12, phase: 3, title: 'Đóng thuế (NK / VAT / Thuế nhà thầu)', desc: 'Hoàn tất nộp thuế theo tờ khai đã được CFO phê duyệt.' },
       { n: 13, phase: 3, title: 'Khai Eport + Lấy Mã Vạch (MV)', desc: 'Đăng ký lệnh nâng hạ Eport và in Mã Vạch thông quan.', physicalOnly: true },
       { n: 14, phase: 4, title: 'Trucking - Hẹn Kho - Delivery Document - Biên bản giao nhận Kho', desc: 'Điều xe giao hàng, lấy đủ ký nhận Biên bản giao nhận với Kho.', physicalOnly: true },
@@ -1428,7 +1430,7 @@
     ];
 
     const DEFAULT_TEAM = [
-      { code: 'AUR-CEO', name: 'Chị Thư', pass: '1234', role: 'CEO' },
+      { code: 'AUR-CFO', name: 'Ms Teresa Thư', pass: '1234', role: 'CFO' },
       { code: 'AUR-01', name: 'Staff 1', pass: '1234', role: 'STAFF' },
     ];
 
@@ -1454,8 +1456,8 @@
       customCategories: {},
       customRegimes: [],
       geminiApiKey: '',
-      driveWebhookUrl: '',
-      driveAutoSync: false,
+      driveWebhookUrl: DEFAULT_COMPANY_DRIVE_URL,
+      driveAutoSync: true,
       activeSidebar: 'workspace',
       activeJobId: null,
       workspaceTab: 1,
@@ -1528,9 +1530,9 @@
         const u = localStorage.getItem(KEYS.USER);
         if (u) { const p = JSON.parse(u); if (p && p.code) state.currentUser = p; }
         state.geminiApiKey = localStorage.getItem(KEYS.API) || '';
-        state.driveWebhookUrl = localStorage.getItem(KEYS.DRIVE_URL) || '';
+        state.driveWebhookUrl = localStorage.getItem(KEYS.DRIVE_URL) || DEFAULT_COMPANY_DRIVE_URL;
         const savedAuto = localStorage.getItem(KEYS.DRIVE_AUTO);
-        state.driveAutoSync = savedAuto === null ? Boolean(state.driveWebhookUrl) : savedAuto === '1';
+        state.driveAutoSync = savedAuto === null ? true : savedAuto === '1';
         if (state.jobs.length) state.activeJobId = state.jobs[0].id;
       } catch (e) {}
     }
@@ -1554,7 +1556,7 @@
     }
 
     function isExecutive(user) {
-      return Boolean(user && (user.role === 'CEO' || user.role === 'CFO'));
+      return Boolean(user && (user.role === 'CFO' || user.role === 'CFO'));
     }
 
     function getJobFolderName(job) {
@@ -1679,7 +1681,7 @@
       el.innerHTML = state.team.slice(0, 4).map((m) => `
         <button type="button" onclick="quickFill('${esc(m.name)}')" class="p-2 rounded-lg bg-[#FDF2F8] hover:bg-[#FCE7F3] border border-[#FBCFE8] text-left">
           <div class="text-[11px] font-extrabold text-[#881347] truncate">${esc(m.name)}</div>
-          <div class="text-[10px] text-slate-500">${esc(m.code)} • ${isExecutive(m) ? 'CEO (Duyệt cuối)' : 'Staff'}</div>
+          <div class="text-[10px] text-slate-500">${esc(m.code)} • ${isExecutive(m) ? 'CFO (Duyệt cuối)' : 'Staff'}</div>
         </button>
       `).join('');
     }
@@ -1757,8 +1759,8 @@
         return;
       }
 
-      const code = role === 'CEO'
-        ? (state.team.some((t) => t.code === 'AUR-CEO') ? `AUR-CEO-${state.team.length + 1}` : 'AUR-CEO')
+      const code = role === 'CFO'
+        ? (state.team.some((t) => t.code === 'AUR-CFO') ? `AUR-CFO-${state.team.length + 1}` : 'AUR-CFO')
         : `AUR-0${state.team.filter((t) => !isExecutive(t)).length + 1}`;
 
       state.team.push({ code, name, pass, role });
@@ -1811,7 +1813,7 @@
       try { localStorage.setItem(KEYS.USER, JSON.stringify(state.currentUser)); } catch (e) {}
       errBox.classList.add('hidden');
       applyAuthUI();
-      showToast(`Chào ${found.name} (${isExecutive(found) ? 'CEO Duyệt cuối' : found.code})!`, 'success');
+      showToast(`Chào ${found.name} (${isExecutive(found) ? 'CFO Duyệt cuối' : found.code})!`, 'success');
     }
 
     function handleLogout() {
@@ -1836,7 +1838,7 @@
       document.getElementById('userAvatarInitials').textContent = initials;
       document.getElementById('userDisplayName').textContent = state.currentUser.name;
       document.getElementById('userDisplayRole').textContent = isExecutive(state.currentUser)
-        ? `${state.currentUser.code} • CEO`
+        ? `${state.currentUser.code} • CFO`
         : `${state.currentUser.code} • Staff`;
       renderAll();
     }
@@ -3127,19 +3129,19 @@ Aurora Memory:\n${memoryContext}`;
         const st = job.cfoStatus || 'pending';
         let cfoBar = '';
         if (st === 'approved') {
-          cfoBar = `<div class="text-xs font-extrabold text-emerald-700">✓ ĐÃ PHÊ DUYỆT CUỐI bởi ${esc(job.cfoApprover || 'Chị Thư (CEO)')}</div>`;
+          cfoBar = `<div class="text-xs font-extrabold text-emerald-700">✓ ĐÃ PHÊ DUYỆT CUỐI bởi ${esc(job.cfoApprover || 'Ms Teresa Thư (CFO)')}</div>`;
         } else {
           cfoBar = `
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs font-bold ${st === 'submitted' ? 'text-amber-800' : 'text-[#881347]'}">
-                ${st === 'submitted' ? '⏳ Đang chờ Chị Thư (CEO) phê duyệt cuối...' : 'Bước 11 bắt buộc có chữ ký duyệt cuối của Chị Thư (CEO).'}
+                ${st === 'submitted' ? '⏳ Đang chờ Ms Teresa Thư (CFO) phê duyệt cuối...' : 'Bước 11 bắt buộc có chữ ký duyệt cuối của Ms Teresa Thư (CFO).'}
               </div>
               <div class="flex flex-wrap gap-2">
-                ${st !== 'submitted' ? `<button type="button" onclick="submitToCfo()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">Trình duyệt Chị Thư (CEO)</button>` : ''}
+                ${st !== 'submitted' ? `<button type="button" onclick="submitToCfo()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">Trình duyệt Ms Teresa Thư (CFO)</button>` : ''}
                 ${isCfo
-                  ? `<button type="button" onclick="cfoApproveStep11(true)" class="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-extrabold shadow-sm">✓ Chị Thư (CEO) Duyệt cuối</button>
+                  ? `<button type="button" onclick="cfoApproveStep11(true)" class="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-extrabold shadow-sm">✓ Ms Teresa Thư (CFO) Duyệt cuối</button>
                      <button type="button" onclick="cfoApproveStep11(false)" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">Yêu cầu sửa</button>`
-                  : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-600 text-[11px] font-bold flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Khóa — Chỉ Chị Thư (CEO) được duyệt</span>`
+                  : `<span class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-600 text-[11px] font-bold flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Khóa — Chỉ Ms Teresa Thư (CFO) được duyệt</span>`
                 }
               </div>
             </div>
@@ -3366,28 +3368,28 @@ Aurora Memory:\n${memoryContext}`;
       const job = getActiveJob();
       if (!job) return;
       job.cfoStatus = 'submitted';
-      addLog(job, 'Đã kiểm tra xong tờ khai nháp và gửi trình duyệt cuối lên Chị Thư (CEO).', 'Trình CFO', 'warning');
+      addLog(job, 'Đã kiểm tra xong tờ khai nháp và gửi trình duyệt cuối lên Ms Teresa Thư (CFO).', 'Trình CFO', 'warning');
       saveJobsWithoutBinaries();
       renderPipeline16();
-      showToast('Đã gửi trình duyệt lên Chị Thư (CEO)!', 'info');
+      showToast('Đã gửi trình duyệt lên Ms Teresa Thư (CFO)!', 'info');
     }
 
     function cfoApproveStep11(approved) {
       const job = getActiveJob();
       if (!job || !isExecutive(state.currentUser)) {
-        showToast('Chỉ tài khoản Chị Thư (CEO) mới có quyền phê duyệt cuối!', 'error');
+        showToast('Chỉ tài khoản Ms Teresa Thư (CFO) mới có quyền phê duyệt cuối!', 'error');
         return;
       }
       if (approved) {
         job.cfoStatus = 'approved';
         job.cfoApprover = `${state.currentUser.name} (${state.currentUser.code})`;
         job.stepsDone[11] = true;
-        addLog(job, `Chị Thư (CEO) đã PHÊ DUYỆT CUỐI Tờ khai (Bước 11) — Mở khóa sang Bước 12 Đóng thuế.`, 'CFO Đã duyệt ✓', 'success');
-        showToast('Chị Thư (CEO) đã phê duyệt cuối thành công!', 'success');
+        addLog(job, `Ms Teresa Thư (CFO) đã PHÊ DUYỆT CUỐI Tờ khai (Bước 11) — Mở khóa sang Bước 12 Đóng thuế.`, 'CFO Đã duyệt ✓', 'success');
+        showToast('Ms Teresa Thư (CFO) đã phê duyệt cuối thành công!', 'success');
       } else {
         job.cfoStatus = 'rejected';
         job.stepsDone[11] = false;
-        addLog(job, `Chị Thư (CEO) yêu cầu kiểm tra/chỉnh sửa lại Tờ khai (Bước 11).`, 'CFO Yêu cầu sửa', 'error');
+        addLog(job, `Ms Teresa Thư (CFO) yêu cầu kiểm tra/chỉnh sửa lại Tờ khai (Bước 11).`, 'CFO Yêu cầu sửa', 'error');
         showToast('Đã ghi nhận yêu cầu chỉnh sửa tờ khai.', 'warning');
       }
       saveJobsWithoutBinaries();
@@ -3649,7 +3651,7 @@ Aurora Memory:\n${memoryContext}`;
           <div class="p-3 rounded-xl border ${isMe ? 'border-[#DB2777] bg-[#FDF2F8]' : 'border-pink-200 bg-[#FDF2F8]/40'} flex items-center justify-between gap-2">
             <div>
               <div class="font-extrabold text-[#881347]">${esc(m.name)} <span class="font-mono text-xs text-[#DB2777]">(${esc(m.code)})</span> ${isMe ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-[#DB2777] text-white text-[10px]">Bạn</span>' : ''}</div>
-              <div class="text-[11px] text-slate-500">${isExecutive(m) ? '👑 CEO — Độc quyền Duyệt cuối Bước 11' : 'Staff'}</div>
+              <div class="text-[11px] text-slate-500">${isExecutive(m) ? '👑 CFO — Độc quyền Duyệt cuối Bước 11' : 'Staff'}</div>
             </div>
             <div class="flex items-center gap-1.5">
               ${isMe ? `<button type="button" onclick="openChangePassModal()" class="px-2.5 py-1 rounded bg-[#DB2777] hover:bg-[#BE185D] text-white font-bold">Đổi mật khẩu</button>` : ''}
@@ -3759,7 +3761,7 @@ function doPost(e) {
       });
 
       const body = {
-        database: { jobs: cleanJobs, tariff: state.tariff, memory: state.memory, team: state.team, customCategories: state.customCategories, customRegimes: state.customRegimes },
+        database: { jobs: cleanJobs, tariff: state.tariff, memory: state.memory, team: state.team, customCategories: state.customCategories, customRegimes: state.customRegimes, geminiApiKey: state.geminiApiKey || '' },
         uploads,
       };
 
@@ -3811,6 +3813,7 @@ function doPost(e) {
         if (Array.isArray(data.memory)) state.memory = data.memory;
         if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
         if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
         if (state.jobs.length && !state.activeJobId) state.activeJobId = state.jobs[0].id;
         saveAll(true);
         renderQuickLoginAccounts();
@@ -3846,6 +3849,7 @@ function doPost(e) {
             if (Array.isArray(data.memory)) state.memory = data.memory;
             if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
             if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
             if (state.jobs.length && !state.jobs.some((j) => j.id === state.activeJobId)) state.activeJobId = state.jobs[0].id;
             saveAll(true);
             renderQuickLoginAccounts();
@@ -3873,6 +3877,7 @@ function doPost(e) {
         if (Array.isArray(data.team) && data.team.length) state.team = data.team;
         if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
         if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
         state.activeJobId = state.jobs.length ? state.jobs[0].id : null;
         saveAll(true);
         renderAll();
@@ -3909,6 +3914,7 @@ function doPost(e) {
           if (Array.isArray(data.team) && data.team.length) state.team = data.team;
           if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
           if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
           state.activeJobId = state.jobs.length ? state.jobs[0].id : null;
           saveAll();
           renderAll();
