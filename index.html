@@ -2345,10 +2345,39 @@
       return 'image/jpeg';
     }
 
+    let __cachedGeminiModels = null;
+
+    async function discoverActiveGeminiModels(key) {
+      if (__cachedGeminiModels && __cachedGeminiModels.length) return __cachedGeminiModels;
+      const defaults = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.0-flash', 'gemini-2.5-flash'];
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const active = (data.models || [])
+            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map((m) => String(m.name || '').replace(/^models\//, ''))
+            .filter((n) => n.startsWith('gemini-') && !n.includes('embedding') && !n.includes('tts') && !n.includes('image') && !n.includes('audio'));
+          // Prefer latest flash models first
+          active.sort((a, b) => {
+            const aF = a.includes('flash') ? 0 : 1;
+            const bF = b.includes('flash') ? 0 : 1;
+            if (aF !== bF) return aF - bF;
+            return b.localeCompare(a);
+          });
+          if (active.length) {
+            __cachedGeminiModels = active.slice(0, 6);
+            return __cachedGeminiModels;
+          }
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
     async function callGeminiApi(parts, expectJson = true) {
       const key = (state.geminiApiKey || '').trim();
       if (!key) throw new Error('Chưa nhập Gemini API Key.');
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      const models = await discoverActiveGeminiModels(key);
       let lastErr = 'Không thể kết nối Gemini API.';
 
       for (const model of models) {
@@ -2370,7 +2399,7 @@
         if (!res.ok) {
           const msg = data?.error?.message || `HTTP ${res.status}`;
           lastErr = `Lỗi Google (${res.status} - ${model}): ${msg}`;
-          if (res.status === 404 || res.status === 429 || res.status === 503) continue;
+          if (res.status === 404 || res.status === 429 || res.status === 503 || res.status === 400) continue;
           throw new Error(lastErr);
         }
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -2378,6 +2407,7 @@
           lastErr = `AI (${model}) trả về rỗng (có thể file PDF quá mờ hoặc bị bảo vệ).`;
           continue;
         }
+        window.__lastUsedGeminiModel = model;
         return text;
       }
       throw new Error(lastErr);
@@ -2391,7 +2421,7 @@
       try {
         await callGeminiApi([{ text: 'Reply with {"status":"ok"}' }], true);
         box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-emerald-50 border border-emerald-300 text-emerald-800';
-        box.textContent = '✓ Kết nối Gemini API thành công! Bạn đã sẵn sàng cho AI đọc PDF & Ảnh chứng từ.';
+        box.textContent = `✓ Kết nối Gemini API thành công (Model đang dùng: ${window.__lastUsedGeminiModel || 'Gemini Flash'})! Bạn đã sẵn sàng cho AI đọc PDF & Ảnh chứng từ.`;
       } catch (err) {
         box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-red-50 border border-red-300 text-red-700';
         box.textContent = `✕ ${err.message} (Mẹo: nếu key dạng AQ... bị báo không hợp lệ, hãy copy lại key "...ZxJM" dạng AIzaSy... trong Google AI Studio!).`;
@@ -3361,6 +3391,7 @@
 
     function saveGeminiApiKey() {
       state.geminiApiKey = document.getElementById('geminiApiKeyInput').value.trim();
+      __cachedGeminiModels = null;
       saveAll();
       renderUploadedDocs();
       showToast('Đã lưu Gemini API Key trên trình duyệt này!', 'success');
