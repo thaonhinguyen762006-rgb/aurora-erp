@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -460,6 +461,31 @@
             <div id="wTabPanel-2" class="hidden space-y-4">
               <!-- AI Memory Matches Banner -->
               <div id="memorySuggestionsBox" class="hidden bg-pink-50 border-2 border-[#F472B6] rounded-xl p-4 space-y-2"></div>
+
+              <!-- AI CHECK TỜ KHAI NHÁP (ECUS) — CHECK CHỈ TIÊU, MÃ HS 2026 & THUẾ NK/VAT -->
+              <div class="bg-white rounded-xl border-2 border-[#F472B6] shadow-sm overflow-hidden">
+                <div class="px-5 py-3.5 bg-gradient-to-r from-[#881347] to-[#BE185D] text-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wide flex items-center gap-1.5">
+                      <i data-lucide="file-check-2" class="w-4 h-4"></i>
+                      <span>AI Check Tờ khai Nháp (ECUS) — Đối chiếu Chứng từ, Mã HS 2026 &amp; Thuế NK/VAT</span>
+                    </h3>
+                    <p class="text-[11px] text-pink-100">Tải lên hoặc chọn TK Nháp để AI soi kỹ từng chỉ tiêu, tra Biểu thuế 12.007 mã HS, kiểm tra thuế suất MFN / Form E / VAT &amp; tính lại tiền thuế</p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label class="px-3 py-1.5 rounded-lg bg-white text-[#881347] hover:bg-pink-50 text-xs font-bold cursor-pointer flex items-center gap-1.5 shadow-xs">
+                      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                      <span>Tải lên TK Nháp (PDF/Ảnh/Excel)</span>
+                      <input type="file" id="draftTkUploadInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" class="hidden" onchange="handleDraftTkUpload(event)" />
+                    </label>
+                    <button type="button" id="btnAuditDraftTk" onclick="runDraftTkAuditFromExisting()" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#6B0F38] text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                      <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                      <span>Check TK Nháp ngay</span>
+                    </button>
+                  </div>
+                </div>
+                <div id="draftTkAuditBody" class="p-4 text-xs space-y-3"></div>
+              </div>
 
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 <!-- Left: 5-File Cross-Check + Tariff Lookup -->
@@ -1626,6 +1652,7 @@
         mime: f.mime,
         size: f.size,
         driveUrl: f.driveUrl || '',
+        driveFileId: f.driveFileId || '',
         _aiRead: Boolean(f._aiRead),
       }));
     }
@@ -2189,10 +2216,42 @@ Rules:
 - If this is a Sales Contract / PO (SC): fill qtySc, valSc, incoterms, seller.
 Aurora Memory:\n${memoryContext}`;
 
-      const raw = await callGeminiApi([
-        { text: promptText },
-        { inline_data: { mime_type: doc.mime, data: doc._b64 } },
-      ], true);
+      const lowerName = String(doc.name || '').toLowerCase();
+      const lowerMime = String(doc.mime || '').toLowerCase();
+      const isExcelOrCsv = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')
+        || lowerMime.includes('spreadsheet') || lowerMime.includes('excel') || lowerMime.includes('csv');
+
+      let parts;
+      if (isExcelOrCsv) {
+        let extractedText = '';
+        try {
+          const binStr = atob(doc._b64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+          if (window.XLSX) {
+            const wb = window.XLSX.read(bytes, { type: 'array' });
+            const chunks = [];
+            wb.SheetNames.forEach((sn) => {
+              const csv = window.XLSX.utils.sheet_to_csv(wb.Sheets[sn], { blankrows: false });
+              if (csv && csv.trim()) chunks.push(`=== SHEET: ${sn} ===\n${csv.trim()}`);
+            });
+            extractedText = chunks.join('\n\n').slice(0, 26000);
+          } else {
+            extractedText = new TextDecoder('utf-8', { fatal: false }).decode(bytes).slice(0, 26000);
+          }
+        } catch (err) {
+          throw new Error('Không đọc được nội dung file Excel: ' + err.message);
+        }
+        if (!extractedText.trim()) throw new Error('File Excel trống, không có dữ liệu.');
+        parts = [{ text: `${promptText}\n\n--- DỮ LIỆU BẢNG TRONG FILE EXCEL (${doc.name}) ---\n${extractedText}` }];
+      } else {
+        const safeMime = resolveSafeMime(doc.name, doc.mime);
+        parts = [
+          { text: promptText },
+          { inline_data: { mime_type: safeMime, data: doc._b64 } },
+        ];
+      }
+      const raw = await callGeminiApi(parts, true);
       const match = raw.match(/\{[\s\S]*\}/);
       if (!match) return null;
       return JSON.parse(match[0]);
@@ -2523,6 +2582,7 @@ Aurora Memory:\n${memoryContext}`;
       state.activeJobId = id;
       switchSidebarView('workspace');
       renderAll();
+      setTimeout(() => autoReadUnreadDocsForActiveJob(), 300);
     }
 
     function openEditJobModal(jobId) {
@@ -2631,6 +2691,7 @@ Aurora Memory:\n${memoryContext}`;
     // =========================================================================
     function classifyDoc(name) {
       const s = name.toLowerCase();
+      if (s.includes('tk nhap') || s.includes('tk_nhap') || s.includes('tknhap') || s.includes('tokhai') || s.includes('to khai') || s.includes('tờ khai') || s.includes('ecus') || s.includes('declaration') || /(^|[\s._-])tk([\s._0-9-]|$)/.test(s)) return 'Tờ khai nháp (TK Nháp)';
       if (s.includes('sc') || s.includes('po') || s.includes('contract')) return 'SC / PO';
       if (s.includes('inv') || /(^|[\s._0-9-])iv([\s._-]|$)/.test(s)) return 'Invoice';
       if (s.includes('pkl') || s.includes('pack')) return 'Packing List (PKL)';
@@ -2859,6 +2920,35 @@ Aurora Memory:\n${memoryContext}`;
       }
     }
 
+    function extractDriveFileId(doc) {
+      if (!doc) return '';
+      if (doc.driveFileId) return String(doc.driveFileId).trim();
+      if (doc.id && String(doc.id).startsWith('drv_')) return String(doc.id).slice(4).trim();
+      if (doc.driveUrl) {
+        const m = String(doc.driveUrl).match(/\/d\/([a-zA-Z0-9_-]+)/) || String(doc.driveUrl).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        if (m) return m[1];
+      }
+      return '';
+    }
+
+    async function fetchFileBase64FromDrive(doc) {
+      if (doc._b64) return true;
+      const fid = extractDriveFileId(doc);
+      if (!fid || !state.driveWebhookUrl) return false;
+      const sep = state.driveWebhookUrl.includes('?') ? '&' : '?';
+      const url = `${state.driveWebhookUrl}${sep}action=getFile&fileId=${encodeURIComponent(fid)}`;
+      const res = await fetchWithTimeout(url, {}, 25000);
+      if (!res.ok) return false;
+      const payload = await res.json();
+      if (payload && payload.ok && payload.b64) {
+        doc._b64 = payload.b64;
+        if (payload.mime) doc.mime = payload.mime;
+        doc._syncedDrive = true;
+        return true;
+      }
+      return false;
+    }
+
     async function runGeminiExtractOnUploaded() {
       const job = getActiveJob();
       if (!job) return;
@@ -2866,16 +2956,34 @@ Aurora Memory:\n${memoryContext}`;
         showToast('Chưa có Gemini API Key — hãy dán Key trong mục "Tài khoản & Kết nối AI".', 'warning');
         return;
       }
-      const readyFiles = job.files.filter((f) => f._b64);
-      if (!readyFiles.length) {
-        showToast('Hãy kéo thả file PDF/Ảnh (<12MB) vào khung tải file trong phiên hiện tại để AI đọc.', 'warning');
+      if (!job.files || !job.files.length) {
+        showToast('Chưa có chứng từ nào trong lô này. Hãy kéo thả file PDF/Ảnh/Excel vào khung bên trên.', 'warning');
         return;
       }
 
       const btn = document.getElementById('btnRunGeminiOcr');
       btn.disabled = true;
+      if (window.__aiAttemptedFileKeys) window.__aiAttemptedFileKeys.clear();
 
       try {
+        const needFetch = job.files.filter((f) => !f._b64 && extractDriveFileId(f));
+        if (needFetch.length) {
+          for (let i = 0; i < needFetch.length; i++) {
+            btn.textContent = `Đang tải file từ Drive ${i + 1}/${needFetch.length}: ${needFetch[i].name}...`;
+            try {
+              await fetchFileBase64FromDrive(needFetch[i]);
+            } catch (err) {
+              console.warn('Drive fetch failed:', needFetch[i].name, err);
+            }
+          }
+        }
+
+        const readyFiles = job.files.filter((f) => f._b64);
+        if (!readyFiles.length) {
+          showToast('Không tải được nội dung file từ Drive. Hãy cập nhật mã Google Apps Script bản mới nhất (hoặc kéo thả lại file vào khung).', 'warning');
+          return;
+        }
+
         const memoryContext = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
         const parsedResults = [];
         for (let i = 0; i < readyFiles.length; i++) {
@@ -2889,22 +2997,808 @@ Aurora Memory:\n${memoryContext}`;
             showToast(`Lỗi đọc "${doc.name}": ${err.message}`, 'error');
           }
         }
+        job.aiConflicts = [];
         mergeExtractedIntoJob(job, parsedResults);
-        saveJobsWithoutBinaries();
+        saveJobsWithoutBinaries(job);
         populateMasterDataInputs();
         syncHeader();
         renderUploadedDocs();
         renderJobsTable();
         renderCrossCheckAndTariff();
         renderGlobalEtaWarningBanner();
+        renderTab1LiveAlert(job);
         const okCount = parsedResults.filter((r) => r.data).length;
-        addLog(job, `AI Gemini đã đọc kỹ ${okCount}/${readyFiles.length} chứng từ (INV, PKL, B/L, C/O, AN/EDO) và điền đầy đủ Master Data.`, 'AI Đọc Full ✓', 'success');
+        addLog(job, `AI Gemini đã đọc kỹ ${okCount}/${readyFiles.length} chứng từ (PDF/Ảnh/Excel) và điền đầy đủ Master Data.`, 'AI Đọc Full ✓', 'success');
         showToast(`AI đã đọc kỹ xong ${okCount}/${readyFiles.length} chứng từ và điền đầy đủ thông tin!`, 'success');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Đọc &amp; Trích xuất từ File (Gemini API)</span>`;
         refreshIcons();
       }
+    }
+
+    // Tự động đọc, trích xuất và đối chiếu NGAY KHI CÓ FILE (dù mới up hay kéo từ Drive xuống)
+    window.__aiAutoReading = false;
+    window.__aiAttemptedFileKeys = new Set();
+
+    async function autoReadUnreadDocsForActiveJob() {
+      if (window.__aiAutoReading) return;
+      if (!state.currentUser || !state.geminiApiKey) return;
+      const job = getActiveJob();
+      if (!job || !Array.isArray(job.files) || !job.files.length) return;
+
+      const unread = job.files.filter((f) => {
+        if (f._aiRead) return false;
+        const key = `${job.id}::${String(f.name || '').toLowerCase()}`;
+        if (window.__aiAttemptedFileKeys.has(key)) return false;
+        return Boolean(f._b64 || extractDriveFileId(f));
+      });
+      if (!unread.length) return;
+
+      window.__aiAutoReading = true;
+      const btn = document.getElementById('btnRunGeminiOcr');
+      if (btn) btn.disabled = true;
+
+      try {
+        // 1. Tải nội dung các file chưa có _b64 từ Google Drive về
+        const needFetch = unread.filter((f) => !f._b64 && extractDriveFileId(f));
+        for (let i = 0; i < needFetch.length; i++) {
+          if (btn) btn.textContent = `Tự động tải từ Drive ${i + 1}/${needFetch.length}: ${needFetch[i].name}...`;
+          try {
+            await fetchFileBase64FromDrive(needFetch[i]);
+          } catch (e) {}
+        }
+
+        const readyDocs = unread.filter((f) => f._b64);
+        unread.forEach((f) => window.__aiAttemptedFileKeys.add(`${job.id}::${String(f.name || '').toLowerCase()}`));
+        if (!readyDocs.length) return;
+
+        // Tách riêng file Tờ khai nháp để chạy quy trình Check TK Nháp chuyên sâu
+        const tkDocs = readyDocs.filter((f) => f.type === 'Tờ khai nháp (TK Nháp)');
+        const normalDocs = readyDocs.filter((f) => f.type !== 'Tờ khai nháp (TK Nháp)');
+
+        if (normalDocs.length) {
+          const memoryContext = state.memory.map((m) => `- [${m.keyword}] HS:${m.hs || 'N/A'} => ${m.note}`).join('\n');
+          const parsedResults = [];
+          for (let i = 0; i < normalDocs.length; i++) {
+            const doc = normalDocs[i];
+            if (btn) btn.textContent = `AI tự động đọc ${i + 1}/${normalDocs.length}: ${doc.name}...`;
+            try {
+              if (i > 0) await new Promise((r) => setTimeout(r, 700));
+              const data = await extractSingleDocWithAI(doc, memoryContext);
+              parsedResults.push({ doc, data });
+            } catch (err) {
+              console.warn('Auto AI read error:', doc.name, err);
+            }
+          }
+          if (parsedResults.some((r) => r.data)) {
+            job.aiConflicts = [];
+            mergeExtractedIntoJob(job, parsedResults);
+            saveJobsWithoutBinaries(job);
+            populateMasterDataInputs();
+            syncHeader();
+            renderUploadedDocs();
+            renderJobsTable();
+            renderCrossCheckAndTariff();
+            renderGlobalEtaWarningBanner();
+            renderTab1LiveAlert(job);
+            const okCount = parsedResults.filter((r) => r.data).length;
+            const errs = compute5FileChecks(job).filter((c) => c.status === 'error').length + (job.aiConflicts || []).length;
+            addLog(job, `AI tự động đọc ${okCount} file từ Drive/Upload, điền Master Data & đối chiếu (${errs > 0 ? errs + ' sai lệch cần xử lý' : 'khớp số liệu'}).`, errs > 0 ? 'Tự đọc — Có lệch ⚠' : 'Tự đọc xong ✓', errs > 0 ? 'error' : 'success');
+            showToast(errs > 0 ? `AI đã tự đọc ${okCount} file và phát hiện ${errs} sai lệch! Xem khung cảnh báo.` : `AI đã tự động đọc xong ${okCount} file từ Drive & điền đủ thông tin!`, errs > 0 ? 'error' : 'success');
+          }
+        }
+
+        if (tkDocs.length) {
+          await runDraftTkAuditOnDoc(tkDocs[tkDocs.length - 1], true);
+        }
+      } finally {
+        window.__aiAutoReading = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>AI Đọc &amp; Trích xuất từ File (Gemini API)</span>`;
+        }
+        refreshIcons();
+      }
+    }
+
+    // =========================================================================
+    // AI CHECK TỜ KHAI NHÁP (ECUS) — ĐỐI CHIẾU ĐA CHỨNG TỪ, HS 2026, THUẾ & BROKER
+    // =========================================================================
+    function getCustomsBrokerForJob(job) {
+      if (!job) return { key: 'hanh', name: 'Chị Hạnh', tag: '@Mai Thị Mỹ Hạnh', note: 'Phụ trách các lô hàng chung (POS, điện tử, đũa, tượng, mền...)' };
+      if (job.customsBroker === 'cuc') {
+        return { key: 'cuc', name: 'Chị Cúc', tag: 'chị Cúc', note: 'Chuyên trách các lô Giấy WIN' };
+      }
+      if (job.customsBroker === 'hanh') {
+        return { key: 'hanh', name: 'Chị Hạnh', tag: '@Mai Thị Mỹ Hạnh', note: 'Phụ trách các lô hàng ngoài Giấy WIN' };
+      }
+      // Tự động phân công: Chị Cúc CHỈ làm các lô Giấy WIN; Chị Hạnh làm tất cả các lô còn lại
+      const combined = [
+        job.customer || '',
+        job.invNo || '',
+        job.jobNo || '',
+        ...(job.files || []).map((f) => f.name || ''),
+      ].join(' ').toLowerCase();
+      const isWinPaper = /\bwin[\s_-]*\d*/i.test(combined) || (combined.includes('win') && (job.category === 'PAPER' || combined.includes('giấy') || combined.includes('giay') || combined.includes('paper')));
+      if (isWinPaper) {
+        return { key: 'cuc', name: 'Chị Cúc', tag: 'chị Cúc', note: 'Tự nhận diện lô Giấy WIN → Chị Cúc khai báo' };
+      }
+      return { key: 'hanh', name: 'Chị Hạnh', tag: '@Mai Thị Mỹ Hạnh', note: 'Tự nhận diện lô thường → Chị Hạnh khai báo' };
+    }
+
+    function setJobCustomsBroker(val) {
+      const job = getActiveJob();
+      if (!job) return;
+      job.customsBroker = val === 'auto' ? '' : val;
+      saveJobsWithoutBinaries(job);
+      renderDraftTkAuditPanel();
+    }
+
+    function normalizeHsDigits(code) {
+      return String(code || '').replace(/[^0-9]/g, '');
+    }
+
+    function parseTaxPercent(raw) {
+      if (raw === null || raw === undefined || raw === '') return null;
+      const s = String(raw).trim().toUpperCase();
+      if (s === '*' || s === '-' || s === 'KCT' || s === 'KHÔNG CHỊU THUẾ') return null;
+      const m = s.match(/([0-9]+(?:[.,][0-9]+)?)/);
+      if (!m) return null;
+      return parseFloat(m[1].replace(',', '.'));
+    }
+
+    function formatVnd(val) {
+      const n = Math.round(Number(val) || 0);
+      return n.toLocaleString('vi-VN') + ' VND';
+    }
+
+    function lookupTariffByHsExact(hsCode) {
+      const clean = normalizeHsDigits(hsCode);
+      if (clean.length < 6) return null;
+      const list = state.tariff || [];
+      let found = list.find((t) => normalizeHsDigits(t.hs) === clean);
+      if (!found && clean.length === 8) {
+        found = list.find((t) => normalizeHsDigits(t.hs).startsWith(clean.slice(0, 6)));
+      }
+      return found || null;
+    }
+
+    function buildGeminiPartsForDoc(doc, labelPrefix) {
+      const lowerName = String(doc.name || '').toLowerCase();
+      const lowerMime = String(doc.mime || '').toLowerCase();
+      const isExcelOrCsv = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')
+        || lowerMime.includes('spreadsheet') || lowerMime.includes('excel') || lowerMime.includes('csv');
+
+      if (isExcelOrCsv) {
+        const binStr = atob(doc._b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        let text = '';
+        if (window.XLSX) {
+          const wb = window.XLSX.read(bytes, { type: 'array' });
+          text = wb.SheetNames.map((sn) => `=== SHEET: ${sn} ===\n${window.XLSX.utils.sheet_to_csv(wb.Sheets[sn], { blankrows: false })}`).join('\n\n').slice(0, 26000);
+        } else {
+          text = new TextDecoder('utf-8', { fatal: false }).decode(bytes).slice(0, 26000);
+        }
+        return [{ text: `\n--- [${labelPrefix}] FILE EXCEL: ${doc.name} (${doc.type}) ---\n${text}\n` }];
+      }
+      const safeMime = resolveSafeMime(doc.name, doc.mime);
+      return [
+        { text: `\n--- [${labelPrefix}] FILE: ${doc.name} (${doc.type}) ---` },
+        { inline_data: { mime_type: safeMime, data: doc._b64 } },
+      ];
+    }
+
+    async function extractAndCrossAuditDraftTkWithAI(tkDoc, supportingDocs, brokerInfo) {
+      const promptText = `Bạn là Chuyên gia Kiểm tra Tờ khai Hải quan (VNACCS / ECUS5) cực kỳ kỹ tính của Aurora Financials Logistics.
+Người phụ trách khai báo lô này là: ${brokerInfo.name} (${brokerInfo.tag}).
+
+NHIỆM VỤ: Đọc KỸ TỪNG KÝ TỰ của TỜ KHAI NHÁP ("${tkDoc.name}") và ĐỐI CHIẾU CHÉO TRỰC TIẾP với toàn bộ các chứng từ gốc đính kèm (C/O Form E, C/O thường, Invoice, Packing List, B/L, Arrival Notice).
+Phải soi thật sâu các điểm sau (giống kiểm toán chuyên nghiệp):
+1. TỪNG DÒNG HÀNG: So mã HS 8 số trên TK nháp với mã HS 6 số trên C/O Form E và mã HS trên PKL/Invoice! Nếu lệch 6 số đầu giữa TK nháp và Form E (VD: 84709090 vs 847050) -> PHẢI BẮT LỖI NGHIÊM TRỌNG (nguy cơ bị Hải quan yêu cầu giải trình hoặc từ chối C/O khi phân luồng Vàng/Đỏ).
+2. THUẾ SUẤT GTGT 8% (VD: VB245) hay 10% (VD: VB901): Đặc biệt soi kỹ các mặt hàng điện tử / CNTT (màn hình 8528, máy POS 8470, máy quét 8471...) đang áp 8% hay 10% và đối chiếu công thức tính tiền thuế theo tỷ giá trên TK nháp.
+3. LỖI GÕ & THIẾU ĐỒNG BỘ TRONG MÔ TẢ HÀNG HÓA TỪNG DÒNG:
+   - So từng ký tự mã Model / Part No giữa TK nháp và Invoice/PKL (VD: gõ nhầm chữ "l" thường thành số "1" như D4000l vs D40001).
+   - So tên Nhà sản xuất (NSX) giữa các dòng xem có dòng nào bị cắt thiếu chữ không (VD: cắt mất "Technology Co.,Ltd.").
+   - So nhãn hiệu ("hiệu: ...") trên TK nháp với PKL / hàng không hiệu (N/M) để nhắc kiểm tra thực tế thùng hàng nếu bị kiểm hóa.
+4. LƯU Ý NHỎ KHI ĐỐI CHIẾU HỒ SƠ (không cần sửa TK nhưng cần biết để giải trình Hải quan):
+   - Lệch số chuyến tàu (Voyage) giữa Arrival Notice / E-Manifest (TK nháp thường theo AN nên giữ nguyên) với B/L và Ô 3 C/O Form E.
+   - Phương thức thanh toán (VD: đang để KC kèm ghi chú T/T -> có thể đổi sang TTR cho gọn, không bắt buộc).
+   - Điều kiện giao hàng (CIF đã gồm cước/BH nên không cộng thêm; FOB/EXW bắt buộc phải cộng phí vận chuyển quốc tế).
+
+Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc sau (không thêm markdown ngoài JSON):
+{
+  "tkNo": "Số tờ khai nháp (nếu có)",
+  "regimeCode": "Mã loại hình VD: A11, A12, E31",
+  "regDate": "YYYY-MM-DD",
+  "exporter": "Người xuất khẩu",
+  "importer": "Người nhập khẩu",
+  "blNo": "Số vận đơn",
+  "totalPackages": 0,
+  "packageUnit": "CT/PK/PLT",
+  "grossWeight": 0,
+  "vesselVoyage": "Tên tàu & số chuyến trên TK nháp",
+  "eta": "YYYY-MM-DD",
+  "invoiceNo": "Số hóa đơn",
+  "incoterms": "EXW | FOB | CIF | CFR | C&F | DDP",
+  "currency": "USD",
+  "totalInvoiceValue": 0,
+  "freightFee": 0,
+  "insuranceFee": 0,
+  "exchangeRate": 0,
+  "paymentMethod": "Mã phương thức thanh toán trên TK VD: KC, TTR...",
+  "coNumber": "Số C/O Form E (Reference No) đọc từ C/O hoặc phần ghi chú TK",
+  "coNote": "Ghi chú C/O trên TK nháp",
+  "totalImportTaxVnd": 0,
+  "totalVatTaxVnd": 0,
+  "executiveSummary": "Tóm tắt ngắn gọn 1-2 câu về tình trạng TK nháp (đã tính đúng số học chưa, có thể truyền ngay hay đang vướng mấy lỗi lớn nào cần báo " + brokerInfo.name + ")",
+  "items": [
+    {
+      "lineNo": 1,
+      "shortName": "Tên ngắn + model VD: POS Tysso 1700 i5-6th",
+      "description": "Mô tả hàng hóa đầy đủ trên TK nháp",
+      "hsCode": "Mã HS 8 số trên TK nháp",
+      "hsOnFormE": "Mã HS 6 số trên C/O Form E cho mặt hàng này (rỗng nếu không có)",
+      "hsOnPkl": "Mã HS 8 số trên PKL/Invoice cho mặt hàng này (rỗng nếu không có)",
+      "origin": "CN",
+      "qty": 0,
+      "unit": "PCE",
+      "unitPrice": 0,
+      "taxableValueVnd": 0,
+      "importTaxCode": "B05",
+      "importTaxRate": 0,
+      "importTaxVnd": 0,
+      "vatTaxCode": "VB245",
+      "vatTaxRate": 8,
+      "vatTaxVnd": 0
+    }
+  ],
+  "mandatoryFixes": [
+    {
+      "category": "HS_CO | VAT | TYPO_DESC | HEADER | TAX",
+      "title": "Tiêu đề ngắn gọn của lỗi bắt buộc kiểm tra/sửa",
+      "details": [
+        "Gạch đầu dòng giải thích cực kỳ cụ thể (nêu rõ số dòng, mã HS, số C/O, giá trị trên TK nháp vs giá trị trên chứng từ gốc, rủi ro và cách xử lý)"
+      ],
+      "quickZaloMsg": "Tin nhắn Zalo ngắn gọn, lịch sự xưng 'Dạ " + brokerInfo.name.toLowerCase() + " ơi...' để copy gửi hỏi riêng lỗi này"
+    }
+  ],
+  "minorNotes": [
+    {
+      "title": "Tiêu đề lưu ý nhỏ (VD: Số chuyến tàu (Voyage), Phương thức thanh toán, Điều kiện giao hàng CIF)",
+      "detail": "Giải thích ngắn gọn: giữ nguyên hay không bắt buộc sửa, cần biết để giải trình nếu Hải quan hỏi"
+    }
+  ]
+}`;
+
+      const parts = [{ text: promptText }];
+      buildGeminiPartsForDoc(tkDoc, 'TỜ KHAI NHÁP CẦN CHECK').forEach((p) => parts.push(p));
+      // Đính kèm tối đa 6 chứng từ đối chiếu quan trọng nhất (ưu tiên Form E, C/O, Invoice, PKL, AN, B/L)
+      const priority = (d) => {
+        const t = String(d.type || '');
+        if (t.includes('Form E')) return 1;
+        if (t.includes('Invoice')) return 2;
+        if (t.includes('Packing List')) return 3;
+        if (t.includes('Arrival')) return 4;
+        if (t.includes('B/L')) return 5;
+        return 6;
+      };
+      const sortedSupport = (supportingDocs || []).slice().sort((a, b) => priority(a) - priority(b)).slice(0, 6);
+      sortedSupport.forEach((d) => {
+        buildGeminiPartsForDoc(d, 'CHỨNG TỪ GỐC ĐỐI CHIẾU').forEach((p) => parts.push(p));
+      });
+
+      const raw = await callGeminiApi(parts, true);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI không trả về định dạng JSON hợp lệ cho Tờ khai nháp.');
+      return JSON.parse(match[0]);
+    }
+
+    function auditDraftTk(job, tk) {
+      const m = job.masterData || {};
+      const broker = getCustomsBrokerForJob(job);
+      const checks = [];
+      const addCheck = (group, label, status, tkVal, refVal, detail) => {
+        checks.push({ group, label, status, tkVal: tkVal ?? '—', refVal: refVal ?? '—', detail });
+      };
+
+      const normStr = (s) => String(s || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const hasCoFormE = (job.files || []).some((f) => f.type === 'C/O Form E' || /form\s*e|fe/i.test(f.name || ''))
+        || Boolean(tk.coNumber)
+        || Boolean(job.coChecks && (job.coChecks.hs6 || job.coChecks.sigStamp));
+
+      // --- LỚP 1: ĐỐI CHIẾU CHỈ TIÊU CHUNG ---
+      if (job.invNo) {
+        const ok = normStr(tk.invoiceNo) && (normStr(tk.invoiceNo).includes(normStr(job.invNo)) || normStr(job.invNo).includes(normStr(tk.invoiceNo)));
+        addCheck('chungtu', 'Số Hóa đơn (Invoice No)', ok ? 'ok' : 'error', tk.invoiceNo || '(Trống)', job.invNo,
+          ok ? 'Khớp số Invoice trên chứng từ.' : 'Lệch hoặc thiếu số Invoice so với bộ chứng từ gốc.');
+      }
+      if (m.blNo) {
+        const ok = normStr(tk.blNo) && (normStr(tk.blNo).includes(normStr(m.blNo)) || normStr(m.blNo).includes(normStr(tk.blNo)));
+        addCheck('chungtu', 'Số Vận đơn (B/L)', ok ? 'ok' : 'error', tk.blNo || '(Trống)', m.blNo,
+          ok ? 'Khớp số B/L gốc.' : 'Số Vận đơn trên TK nháp KHÔNG khớp với B/L gốc!');
+      }
+      const refGw = Number(m.gwBl || m.gwPkl || m.gwEdo || 0);
+      if (refGw > 0) {
+        const tkGw = Number(tk.grossWeight || 0);
+        const diff = Math.abs(tkGw - refGw);
+        const ok = tkGw > 0 && diff <= 0.5;
+        addCheck('chungtu', 'Tổng trọng lượng Gross Weight', ok ? 'ok' : 'error', tkGw ? `${tkGw} kg` : '(Trống)', `${refGw} kg`,
+          ok ? 'Khớp Gross Weight với PKL / B/L.' : `Lệch ${diff.toFixed(2)} kg so với B/L & PKL.`);
+      }
+      const refVal = Number(m.valInv || m.valSc || 0);
+      if (refVal > 0) {
+        const tkVal = Number(tk.totalInvoiceValue || 0);
+        const diff = Math.abs(tkVal - refVal);
+        const ok = tkVal > 0 && diff <= 0.5;
+        addCheck('chungtu', 'Tổng trị giá Hóa đơn', ok ? 'ok' : 'error', tkVal ? `${tkVal.toLocaleString()} ${tk.currency || 'USD'}` : '(Trống)', `${refVal.toLocaleString()} USD`,
+          ok ? 'Khớp tổng trị giá Invoice.' : `Lệch ${diff.toFixed(2)} USD so với Invoice gốc!`);
+      }
+      const refInco = String(m.incoterms || '').trim().toUpperCase();
+      const tkInco = String(tk.incoterms || '').trim().toUpperCase();
+      const effInco = tkInco || refInco;
+      if (refInco && tkInco) {
+        const ok = tkInco === refInco || (refInco === 'C&F' && (tkInco === 'CFR' || tkInco === 'C&F'));
+        addCheck('chungtu', 'Điều kiện giao hàng (Incoterms)', ok ? 'ok' : 'error', tkInco, refInco,
+          ok ? `Khớp điều kiện ${tkInco}.` : `Sai Incoterms (TK ghi ${tkInco}, chứng từ ghi ${refInco}).`);
+      }
+      const freight = Number(tk.freightFee || 0);
+      if (effInco === 'FOB' || effInco === 'EXW') {
+        addCheck('thue', `Cước vận chuyển quốc tế (${effInco})`, freight > 0 ? 'ok' : 'error',
+          freight > 0 ? `${freight.toLocaleString()} ${tk.currency || 'USD'}` : '0 / Bỏ trống', 'Bắt buộc > 0',
+          freight > 0 ? 'Đã khai cước vận chuyển để cộng vào Trị giá tính thuế.' : `Điều kiện ${effInco} BẮT BUỘC phải khai phí vận chuyển quốc tế vào Trị giá tính thuế!`);
+      }
+      if (hasCoFormE) {
+        const noteOk = /form\s*e|fe|acfta|co|c\/o|b05/i.test(String(tk.coNote || ''))
+          || Boolean(tk.coNumber)
+          || (Array.isArray(tk.items) && tk.items.some((it) => /b05/i.test(String(it.importTaxCode || ''))));
+        addCheck('chungtu', 'Áp dụng C/O Form E (Mã B05)', noteOk ? 'ok' : 'error',
+          tk.coNumber ? `Form E: ${tk.coNumber}` : (tk.coNote || '(Chưa thấy ghi chú C/O)'), 'Có C/O Form E (B05)',
+          noteOk ? 'Đã ghi nhận C/O Form E / mã biểu thuế B05.' : 'Lô có C/O Form E nhưng TK nháp chưa khai mã B05 hoặc ghi chú số C/O!');
+      }
+
+      // --- LỚP 2 & 3: KIỂM TRA TỪNG DÒNG HÀNG (HS 2026 + SO 6 SỐ FORM E + THUẾ NK/VAT + TÍNH CHÊNH LỆCH 8%->10%) ---
+      const itemAudits = [];
+      let calcTotalImp = 0;
+      let calcTotalVat = 0;
+      const autoMandatoryFixes = [];
+      const items = Array.isArray(tk.items) ? tk.items : [];
+      const baseTotalTax = (Number(tk.totalImportTaxVnd) || 0) + (Number(tk.totalVatTaxVnd) || 0);
+
+      items.forEach((it, idx) => {
+        const lineNo = it.lineNo || (idx + 1);
+        const hsClean = normalizeHsDigits(it.hsCode);
+        const hsFeClean = normalizeHsDigits(it.hsOnFormE);
+        const hsPklClean = normalizeHsDigits(it.hsOnPkl);
+        const tariffRow = lookupTariffByHsExact(hsClean);
+        const lineIssues = [];
+
+        // 1. Check HS 8 số tồn tại trong Biểu thuế 2026
+        if (!hsClean || hsClean.length !== 8) {
+          lineIssues.push({ level: 'error', text: `Mã HS "${it.hsCode || 'trống'}" không đủ 8 chữ số chuẩn Việt Nam.` });
+        } else if (!tariffRow) {
+          lineIssues.push({ level: 'error', text: `Mã HS ${it.hsCode} KHÔNG TỒN TẠI trong Biểu thuế XNK 2026 (12.007 mã).` });
+        }
+
+        // 2. Check lệch 6 số đầu giữa HS Tờ khai vs C/O Form E (CỰC KỲ QUAN TRỌNG)
+        let hsFeMismatch = false;
+        if (hsClean.length >= 6 && hsFeClean.length >= 6 && hsClean.slice(0, 6) !== hsFeClean.slice(0, 6)) {
+          hsFeMismatch = true;
+          lineIssues.push({
+            level: 'error',
+            text: `LỆCH MÃ HS 6 SỐ SO VỚI C/O FORM E: TK khai ${it.hsCode} (phân nhóm ${hsClean.slice(0, 4)}.${hsClean.slice(4, 6)}), trong khi Form E ghi ${it.hsOnFormE}${it.hsOnPkl ? ` / PKL ghi ${it.hsOnPkl}` : ''} — rất dễ bị Hải quan yêu cầu giải trình hoặc bác C/O khi phân luồng Vàng/Đỏ!`
+          });
+        }
+
+        // 3. Check Thuế NK (Form E B05 vs MFN)
+        const tkImpRate = Number(it.importTaxRate);
+        const isFormELine = /b05/i.test(String(it.importTaxCode || '')) || hasCoFormE;
+        const stdMfn = tariffRow ? parseTaxPercent(tariffRow.mfn) : null;
+        const stdFe = tariffRow ? parseTaxPercent(tariffRow.fe) : null;
+        const expectedImpRate = (isFormELine && stdFe !== null) ? stdFe : stdMfn;
+        if (tariffRow && expectedImpRate !== null && !Number.isNaN(tkImpRate) && Math.abs(tkImpRate - expectedImpRate) > 0.01) {
+          lineIssues.push({
+            level: 'error',
+            text: `LỆCH THUẾ NK: TK nháp khai ${tkImpRate}% (${it.importTaxCode || '—'}), trong khi Biểu thuế 2026 (${isFormELine ? 'Form E B05' : 'MFN'}) là ${expectedImpRate}%.`
+          });
+        }
+
+        // 4. Tính lại tiền thuế NK & VAT + Tính chênh lệch nếu VAT 8% -> 10%
+        const taxBase = Number(it.taxableValueVnd || 0);
+        const tkImpVnd = Number(it.importTaxVnd || 0);
+        const tkVatVnd = Number(it.vatTaxVnd || 0);
+        let expImpVnd = 0;
+        let expVatVnd = 0;
+        let vat10Delta = 0;
+        if (taxBase > 0) {
+          const effImp = Number.isNaN(tkImpRate) ? 0 : tkImpRate;
+          const effVat = Number.isNaN(Number(it.vatTaxRate)) ? 0 : Number(it.vatTaxRate);
+          expImpVnd = Math.round(taxBase * effImp / 100);
+          expVatVnd = Math.round((taxBase + expImpVnd) * effVat / 100);
+          calcTotalImp += expImpVnd;
+          calcTotalVat += expVatVnd;
+          if (tkImpVnd > 0 && Math.abs(tkImpVnd - expImpVnd) > 500) {
+            lineIssues.push({ level: 'error', text: `SAI TIỀN THUẾ NK: TK ghi ${formatVnd(tkImpVnd)}, tính chuẩn là ${formatVnd(expImpVnd)}.` });
+          }
+          if (tkVatVnd > 0 && Math.abs(tkVatVnd - expVatVnd) > 500) {
+            lineIssues.push({ level: 'error', text: `SAI TIỀN THUẾ VAT: TK ghi ${formatVnd(tkVatVnd)}, tính chuẩn là ${formatVnd(expVatVnd)}.` });
+          }
+          // Kiểm tra VAT 8% (VB245) vs 10% (VB901) kèm số tiền chênh lệch cụ thể
+          const stdVat = tariffRow ? parseTaxPercent(tariffRow.vat) : 10;
+          if (effVat === 8 && stdVat === 10) {
+            const vatAt10 = Math.round((taxBase + expImpVnd) * 10 / 100);
+            vat10Delta = vatAt10 - expVatVnd;
+            const isItDevice = /^(8470|8471|8528|8517|8443)/.test(hsClean);
+            lineIssues.push({
+              level: isItDevice ? 'error' : 'warning',
+              text: `XÁC NHẬN VAT 8% (${it.vatTaxCode || 'VB245'}) HAY 10% (VB901): Biểu thuế gốc 10%${isItDevice ? ' (nhóm thiết bị CNTT/điện tử rất hay thuộc diện KHÔNG giảm VAT)' : ''}. Nếu phải áp 10%, thuế VAT dòng #${lineNo} tăng thêm ${formatVnd(vat10Delta)} (từ ${formatVnd(expVatVnd)} lên ${formatVnd(vatAt10)}).`
+            });
+          } else if (tariffRow && stdVat !== null && !Number.isNaN(effVat) && Math.abs(effVat - stdVat) > 0.01 && !(effVat === 8 && stdVat === 10)) {
+            lineIssues.push({ level: 'error', text: `LỆCH THUẾ VAT: TK khai ${effVat}%, Biểu thuế 2026 quy định ${stdVat}%.` });
+          }
+        }
+
+        if (tariffRow && tariffRow.policy && tariffRow.policy.trim() && tariffRow.policy.trim() !== '-') {
+          lineIssues.push({ level: 'warning', text: `Chính sách mặt hàng 2026: ${tariffRow.policy.trim()}` });
+        }
+
+        itemAudits.push({
+          lineNo,
+          shortName: it.shortName || it.description || '—',
+          description: it.description || '—',
+          hsCode: it.hsCode || '—',
+          hsOnFormE: it.hsOnFormE || '',
+          hsOnPkl: it.hsOnPkl || '',
+          hsFeMismatch,
+          origin: it.origin || '—',
+          qty: it.qty || 0,
+          unit: it.unit || '',
+          unitPrice: it.unitPrice || 0,
+          taxableValueVnd: taxBase,
+          importTaxCode: it.importTaxCode || '—',
+          importTaxRate: tkImpRate,
+          importTaxVnd: tkImpVnd,
+          vatTaxCode: it.vatTaxCode || '—',
+          vatTaxRate: Number(it.vatTaxRate),
+          vatTaxVnd: tkVatVnd,
+          expImpVnd,
+          expVatVnd,
+          vat10Delta,
+          tariffRow: tariffRow ? { hs: tariffRow.hs, desc: tariffRow.desc, mfn: tariffRow.mfn, fe: tariffRow.fe, vat: tariffRow.vat, policy: tariffRow.policy } : null,
+          issues: lineIssues,
+        });
+      });
+
+      // Kết hợp các điểm bắt buộc sửa từ AI (so từng chữ Model/NSX/Brand/Form E) + kiểm toán số học
+      const mandatoryFixes = Array.isArray(tk.mandatoryFixes) ? tk.mandatoryFixes.slice() : [];
+      const minorNotes = Array.isArray(tk.minorNotes) ? tk.minorNotes.slice() : [];
+
+      // Nếu AI chưa liệt kê lỗi lệch HS 6 số Form E mà deterministic audit phát hiện -> tự chèn lên đầu
+      const feMismatchItems = itemAudits.filter((it) => it.hsFeMismatch);
+      if (feMismatchItems.length && !mandatoryFixes.some((f) => f.category === 'HS_CO' || /form\s*e|lệch mã hs/i.test(f.title || ''))) {
+        const lineLabels = feMismatchItems.map((it) => `dòng ${it.lineNo} (${it.shortName})`).join(', ');
+        const first = feMismatchItems[0];
+        mandatoryFixes.unshift({
+          category: 'HS_CO',
+          title: `Lệch mã HS ${lineLabels} so với C/O Form E (quan trọng nhất)`,
+          details: feMismatchItems.map((it) => `Dòng ${it.lineNo} (${it.shortName}): TK nháp khai ${it.hsCode} (${it.importTaxCode}), trong khi C/O Form E ghi ${it.hsOnFormE}${it.hsOnPkl ? ` / PKL ghi ${it.hsOnPkl}` : ''}. Khai lệch 6 số đầu rất dễ bị Hải quan yêu cầu giải trình hoặc bác C/O khi phân luồng Vàng/Đỏ.`),
+          quickZaloMsg: `Dạ ${broker.tag} ơi, chị xem giúp em với ạ: ${lineLabels} trên tờ khai nháp đang khai mã HS ${first.hsCode}, bị lệch 6 số đầu so với C/O Form E (${first.hsOnFormE}). Chị kiểm tra lại giúp em xem mình có cần chỉnh về phân nhóm ${normalizeHsDigits(first.hsOnFormE).slice(0, 6)}xx cho khớp Form E không, hay để ${first.hsCode} vẫn áp được Form E bình thường ạ?`
+        });
+      }
+
+      // Tự bổ sung lỗi VAT 8% -> 10% nếu có chênh lệch tiền thuế mà AI chưa nêu rõ số tiền
+      const vat8ItItems = itemAudits.filter((it) => it.vat10Delta > 0 && /^(8470|8471|8528|8517|8443)/.test(normalizeHsDigits(it.hsCode)));
+      if (vat8ItItems.length && !mandatoryFixes.some((f) => f.category === 'VAT' || /gtgt|vat/i.test(f.title || ''))) {
+        const totalDelta = vat8ItItems.reduce((s, it) => s + it.vat10Delta, 0);
+        const effTotal = (baseTotalTax || (calcTotalImp + calcTotalVat)) + totalDelta;
+        mandatoryFixes.push({
+          category: 'VAT',
+          title: `Xác nhận lại thuế GTGT 8% (VB245) hay 10% (VB901) cho nhóm thiết bị điện tử/CNTT`,
+          details: [
+            ...vat8ItItems.map((it) => `Dòng ${it.lineNo} (${it.shortName} — HS ${it.hsCode}): TK đang áp VAT 8% (${it.vatTaxCode || 'VB245'}). Nếu không thuộc diện giảm VAT (chịu 10%), thuế dòng này tăng thêm ${formatVnd(it.vat10Delta)}.`),
+            `Nếu chuyển các dòng trên lên 10%, tổng thuế phải nộp sẽ tăng thêm ${formatVnd(totalDelta)} (lên ${formatVnd(effTotal)}). Nhờ ${broker.name} xác nhận chắc chắn đủ điều kiện áp VB245 để tránh bị truy thu sau thông quan.`
+          ],
+          quickZaloMsg: `Dạ ${broker.tag} ơi, chị kiểm tra lại giúp em thuế GTGT của ${vat8ItItems.map((it) => `dòng ${it.lineNo} (${it.shortName} - mã ${it.hsCode})`).join(', ')} với ạ. Trên tờ khai nháp đang áp 8% (VB245), chị xác nhận giúp em các mã này có chắc chắn đủ điều kiện giảm VAT 8% không để tránh bị truy thu sau thông quan nha chị.`
+        });
+      }
+
+      const headerErrors = checks.filter((c) => c.status === 'error').length;
+      const headerWarns = checks.filter((c) => c.status === 'warning').length;
+      const itemErrors = itemAudits.reduce((sum, it) => sum + it.issues.filter((x) => x.level === 'error').length, 0);
+      const itemWarns = itemAudits.reduce((sum, it) => sum + it.issues.filter((x) => x.level === 'warning').length, 0);
+      const totalErrors = Math.max(headerErrors + itemErrors, mandatoryFixes.length);
+
+      return {
+        checkedAt: nowStr(),
+        broker,
+        tk,
+        checks,
+        itemAudits,
+        mandatoryFixes,
+        minorNotes,
+        calcTotalImp,
+        calcTotalVat,
+        totalErrors,
+        totalWarnings: headerWarns + itemWarns + minorNotes.length,
+      };
+    }
+
+    async function handleDraftTkUpload(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      const job = getActiveJob();
+      if (!job) return;
+      const doc = await readFileAsBase64(file);
+      doc.type = 'Tờ khai nháp (TK Nháp)';
+      if (!Array.isArray(job.files)) job.files = [];
+      job.files.push(doc);
+      saveJobsWithoutBinaries(job);
+      renderUploadedDocs();
+      await runDraftTkAuditOnDoc(doc, false);
+    }
+
+    async function runDraftTkAuditFromExisting() {
+      const job = getActiveJob();
+      if (!job) return;
+      const tkDoc = (job.files || []).slice().reverse().find((f) => f.type === 'Tờ khai nháp (TK Nháp)');
+      if (!tkDoc) {
+        showToast('Chưa thấy file Tờ khai nháp trong lô này — bấm nút "Tải lên TK Nháp (PDF/Ảnh/Excel)" ngay bên cạnh để tải lên và check!', 'warning');
+        return;
+      }
+      await runDraftTkAuditOnDoc(tkDoc, false);
+    }
+
+    async function runDraftTkAuditOnDoc(doc, silent = false) {
+      const job = getActiveJob();
+      if (!job || !doc) return;
+      if (!state.geminiApiKey) {
+        if (!silent) showToast('Cần gắn Gemini API Key trong mục "Tài khoản & Kết nối AI" để AI đọc Tờ khai nháp.', 'warning');
+        return;
+      }
+      const btn = document.getElementById('btnAuditDraftTk');
+      if (btn) { btn.disabled = true; btn.textContent = `Đang tải bộ chứng từ & soi kỹ TK Nháp...`; }
+      try {
+        if (!doc._b64 && extractDriveFileId(doc)) {
+          await fetchFileBase64FromDrive(doc);
+        }
+        if (!doc._b64) {
+          if (!silent) showToast('Không lấy được nội dung file TK Nháp từ Drive. Hãy tải lại file trực tiếp.', 'error');
+          return;
+        }
+        // Tải kèm toàn bộ chứng từ gốc (Form E, C/O, Invoice, PKL, AN, B/L) từ Drive nếu chưa có _b64 để đối chiếu sâu từng ký tự!
+        const supportCandidates = (job.files || []).filter((f) => f.id !== doc.id && f.type !== 'Tờ khai nháp (TK Nháp)');
+        for (let i = 0; i < supportCandidates.length; i++) {
+          const sf = supportCandidates[i];
+          if (!sf._b64 && extractDriveFileId(sf)) {
+            if (btn) btn.textContent = `Tải chứng từ đối chiếu ${i + 1}/${supportCandidates.length}: ${sf.name}...`;
+            try { await fetchFileBase64FromDrive(sf); } catch (e) {}
+          }
+        }
+        const readySupport = supportCandidates.filter((f) => f._b64);
+        const brokerInfo = getCustomsBrokerForJob(job);
+        if (btn) btn.textContent = `AI đang đối chiếu TK Nháp với ${readySupport.length} chứng từ gốc...`;
+
+        const tkData = await extractAndCrossAuditDraftTkWithAI(doc, readySupport, brokerInfo);
+        const report = auditDraftTk(job, tkData);
+        report.fileName = doc.name;
+        report.comparedFilesCount = readySupport.length;
+        doc._aiRead = true;
+        job.draftTkAudit = report;
+        saveJobsWithoutBinaries(job);
+        renderUploadedDocs();
+        renderDraftTkAuditPanel();
+        const msg = report.totalErrors > 0
+          ? `Check TK Nháp "${doc.name}": PHÁT HIỆN ${report.mandatoryFixes.length} điểm bắt buộc kiểm tra & sửa cần báo ${brokerInfo.name}!`
+          : `Check TK Nháp "${doc.name}": ĐẠT — Không có lỗi nghiêm trọng (${report.minorNotes.length} lưu ý nhỏ).`;
+        addLog(job, msg, report.totalErrors > 0 ? `TK Nháp cần báo ${brokerInfo.name} ❌` : 'TK Nháp Đạt ✓', report.totalErrors > 0 ? 'error' : 'success');
+        showToast(msg, report.totalErrors > 0 ? 'error' : 'success');
+      } catch (err) {
+        if (!silent) showToast(`Lỗi check TK Nháp: ${err.message}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Check TK Nháp ngay</span>`;
+        }
+        refreshIcons();
+      }
+    }
+
+    function copySingleFixZaloMsg(fixIdx) {
+      const job = getActiveJob();
+      const r = job?.draftTkAudit;
+      const fix = r?.mandatoryFixes?.[fixIdx];
+      if (!fix) return;
+      const broker = getCustomsBrokerForJob(job);
+      const text = fix.quickZaloMsg || `Dạ ${broker.tag} ơi, chị kiểm tra giúp em mục này trên tờ khai nháp lô ${getJobFolderName(job)} với ạ: ${fix.title}. ${(fix.details || []).join(' ')}`;
+      copyTextValue(text, `Đã copy tin nhắn Zalo gửi ${broker.name}!`);
+    }
+
+    function copyDraftTkCorrections() {
+      const job = getActiveJob();
+      const r = job?.draftTkAudit;
+      if (!r) return;
+      const broker = getCustomsBrokerForJob(job);
+      const tk = r.tk || {};
+      const lines = [
+        `Dạ ${broker.tag} ơi, em vừa kiểm tra tờ khai nháp ${tk.tkNo ? 'số ' + tk.tkNo + ' ' : ''}lô ${getJobFolderName(job)}, chị xem và kiểm tra giúp em mấy điểm này trước khi truyền chính thức nha chị:`,
+        ``,
+      ];
+      let idx = 1;
+      (r.mandatoryFixes || []).forEach((f) => {
+        lines.push(`${idx++}. ${f.title}:`);
+        (f.details || []).forEach((d) => lines.push(`   - ${d}`));
+      });
+      (r.checks || []).filter((c) => c.status === 'error').forEach((c) => {
+        lines.push(`${idx++}. ${c.label}: TK nháp ghi "${c.tkVal}" | Chứng từ gốc: "${c.refVal}" (${c.detail})`);
+      });
+      if (idx === 1) {
+        lines.push(`Tờ khai nháp đã khớp đầy đủ bộ chứng từ, mã HS và thuế suất. Chị tiến hành truyền giúp em nha chị!`);
+      } else {
+        lines.push(``);
+        lines.push(`Em cảm ơn chị nhiều ạ!`);
+      }
+      copyTextValue(lines.join('\n'), `Đã copy tin nhắn Zalo tổng hợp gửi ${broker.name}!`);
+    }
+
+    function renderDraftTkAuditPanel() {
+      const box = document.getElementById('draftTkAuditBody');
+      const job = getActiveJob();
+      if (!box || !job) return;
+      const broker = getCustomsBrokerForJob(job);
+      const brokerSelectorHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-pink-50 border border-pink-200 text-[11px]">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-[#881347]">👤 Chị khai báo phụ trách lô này:</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#881347] text-white font-bold">${esc(broker.name)}</span>
+            <span class="text-slate-600 hidden sm:inline">(${esc(broker.note)})</span>
+          </div>
+          <select onchange="setJobCustomsBroker(this.value)" class="px-2 py-1 rounded border border-pink-300 bg-white text-xs font-semibold text-[#881347]">
+            <option value="auto" ${!job.customsBroker ? 'selected' : ''}>Tự động (Giấy WIN → Chị Cúc, Khác → Chị Hạnh)</option>
+            <option value="hanh" ${job.customsBroker === 'hanh' ? 'selected' : ''}>Chị Hạnh (@Mai Thị Mỹ Hạnh)</option>
+            <option value="cuc" ${job.customsBroker === 'cuc' ? 'selected' : ''}>Chị Cúc (Lô Giấy WIN)</option>
+          </select>
+        </div>`;
+
+      const r = job.draftTkAudit;
+      if (!r) {
+        const existingTk = (job.files || []).find((f) => f.type === 'Tờ khai nháp (TK Nháp)');
+        box.innerHTML = `
+          ${brokerSelectorHtml}
+          <div class="p-4 rounded-lg bg-[#FDF2F8] border border-pink-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="font-bold text-[#881347]">Chưa có kết quả Check Tờ khai Nháp cho lô ${esc(getJobFolderName(job))}</div>
+              <div class="text-[11px] text-slate-600">
+                ${existingTk
+                  ? `Đã phát hiện file <strong>${esc(existingTk.name)}</strong> trong lô — bấm nút <strong>"Check TK Nháp ngay"</strong> phía trên để AI đối chiếu trực tiếp với toàn bộ C/O Form E, Invoice, PKL, B/L, AN &amp; Biểu thuế 2026.`
+                  : `Bấm <strong>"Tải lên TK Nháp (PDF/Ảnh/Excel)"</strong> phía trên để AI soi kỹ từng dòng hàng (lệch HS 6 số Form E, VAT 8% VB245 vs 10% VB901 kèm số tiền chênh lệch, lỗi gõ model/NSX/nhãn hiệu, Voyage, thanh toán) và soạn sẵn tin nhắn Zalo gửi <strong>${esc(broker.name)}</strong>.`}
+              </div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const tk = r.tk || {};
+      const totImp = Number(tk.totalImportTaxVnd) || r.calcTotalImp || 0;
+      const totVat = Number(tk.totalVatTaxVnd) || r.calcTotalVat || 0;
+      const verdictCls = r.totalErrors > 0
+        ? 'bg-red-50 border-red-300 text-red-900'
+        : (r.totalWarnings > 0 ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-300 text-emerald-900');
+      const summaryLine = tk.executiveSummary
+        ? tk.executiveSummary
+        : (r.totalErrors > 0
+            ? `Tờ khai nháp ${tk.tkNo || ''} chưa thể truyền chính thức ngay vì có ${r.mandatoryFixes.length} điểm bắt buộc kiểm tra & sửa cần báo ${broker.name}.`
+            : `Tờ khai nháp ${tk.tkNo || ''} đã tính toán chính xác và khớp chứng từ, sẵn sàng trình Ms Teresa Thư duyệt Bước 11.`);
+
+      // 1. Bảng đối chiếu thuế & trị giá tính thuế (giống chuẩn mẫu)
+      const itemTableRows = (r.itemAudits || []).map((it) => {
+        const hsFormEPkl = [it.hsOnFormE, it.hsOnPkl].filter(Boolean).join(' / ') || (it.tariffRow ? it.tariffRow.hs : '—');
+        const tr = it.tariffRow;
+        return `
+          <tr class="border-b border-pink-100 ${it.hsFeMismatch ? 'bg-red-50/70' : ''}">
+            <td class="py-2 px-2 font-bold text-slate-700">${it.lineNo}</td>
+            <td class="py-2 px-2">
+              <div class="font-bold text-slate-900">${esc(it.shortName)}</div>
+              ${tr ? `<div class="text-[10px] text-slate-500 truncate max-w-[220px]" title="${esc(tr.desc)}">BT2026: ${esc(tr.desc)}</div>` : ''}
+            </td>
+            <td class="py-2 px-2 font-mono font-bold ${it.hsFeMismatch ? 'text-red-700' : 'text-[#881347]'}">${esc(it.hsCode)}</td>
+            <td class="py-2 px-2 font-mono text-[11px] ${it.hsFeMismatch ? 'text-red-700 font-bold' : 'text-slate-700'}">${esc(hsFormEPkl)} ${it.hsFeMismatch ? '<span class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] ml-1">LỆCH 6 SỐ</span>' : ''}</td>
+            <td class="py-2 px-2 text-right">${it.qty ? Number(it.qty).toLocaleString('vi-VN') : '—'} <span class="text-[10px] text-slate-500">${esc(it.unit)}</span></td>
+            <td class="py-2 px-2 text-right">${it.unitPrice ? Number(it.unitPrice).toLocaleString('vi-VN') : '—'}</td>
+            <td class="py-2 px-2 text-right font-semibold">${it.taxableValueVnd ? Math.round(it.taxableValueVnd).toLocaleString('vi-VN') : '—'}</td>
+            <td class="py-2 px-2 text-center font-bold">${isNaN(it.importTaxRate) ? '—' : it.importTaxRate + '%'} <div class="text-[10px] text-slate-500">${esc(it.importTaxCode)}</div></td>
+            <td class="py-2 px-2 text-center font-bold ${it.vat10Delta > 0 ? 'text-amber-700' : 'text-slate-800'}">${isNaN(it.vatTaxRate) ? '—' : it.vatTaxRate + '%'} <div class="text-[10px] text-slate-500">${esc(it.vatTaxCode)}</div></td>
+            <td class="py-2 px-2 text-right font-semibold">${it.vatTaxVnd ? Math.round(it.vatTaxVnd).toLocaleString('vi-VN') : (it.expVatVnd ? Math.round(it.expVatVnd).toLocaleString('vi-VN') : '—')}</td>
+          </tr>`;
+      }).join('');
+
+      // 2. Những điểm BẮT BUỘC kiểm tra & sửa trước khi truyền (có nút Copy tin nhắn Zalo riêng từng lỗi!)
+      const mandatoryHtml = (r.mandatoryFixes || []).length
+        ? (r.mandatoryFixes || []).map((f, idx) => `
+            <div class="p-3.5 rounded-lg border-2 border-red-200 bg-red-50/50 space-y-2">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="font-extrabold text-red-900 text-xs">❌ ${idx + 1}. ${esc(f.title)}</div>
+                <button type="button" onclick="copySingleFixZaloMsg(${idx})" class="px-2.5 py-1 rounded-md bg-white border border-red-300 text-red-800 hover:bg-red-100 text-[11px] font-bold flex items-center gap-1 shrink-0">
+                  <i data-lucide="message-square" class="w-3 h-3"></i><span>Copy Zalo hỏi ${esc(broker.name)}</span>
+                </button>
+              </div>
+              <ul class="list-disc pl-5 space-y-1 text-[11px] text-slate-800">
+                ${(f.details || []).map((d) => `<li>${esc(d)}</li>`).join('')}
+              </ul>
+              ${f.quickZaloMsg ? `<div class="p-2 rounded bg-white/90 border border-pink-200 text-[11px] italic text-slate-700">💬 Mẫu Zalo: "${esc(f.quickZaloMsg)}"</div>` : ''}
+            </div>`).join('')
+        : `<div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs">✓ Không phát hiện lỗi bắt buộc sửa nào trên tờ khai nháp!</div>`;
+
+      // 3. Lưu ý nhỏ khi đối chiếu hồ sơ (Voyage, thanh toán, Incoterms, chính sách 2026)
+      const policyNotes = (r.itemAudits || [])
+        .filter((it) => it.tariffRow && it.tariffRow.policy && it.tariffRow.policy.trim() && it.tariffRow.policy.trim() !== '-')
+        .map((it) => ({ title: `Chính sách mặt hàng 2026 — Dòng ${it.lineNo} (HS ${it.hsCode})`, detail: it.tariffRow.policy.trim() }));
+      const allMinorNotes = [...(r.minorNotes || []), ...policyNotes];
+      const minorNotesHtml = allMinorNotes.length
+        ? `<div class="space-y-1.5">${allMinorNotes.map((n) => `
+            <div class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] text-slate-800">
+              <strong class="text-amber-900">• ${esc(n.title)}:</strong> ${esc(n.detail)}
+            </div>`).join('')}</div>`
+        : `<div class="text-[11px] text-slate-500">Không có lưu ý phát sinh thêm.</div>`;
+
+      box.innerHTML = `
+        ${brokerSelectorHtml}
+
+        <div class="p-3.5 rounded-lg border ${verdictCls} flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 flex-1 min-w-[260px]">
+            <div class="font-extrabold text-xs">${esc(summaryLine)}</div>
+            <div class="text-[11px] opacity-90">
+              File TK: <strong>${esc(r.fileName || '—')}</strong> • Đã đối chiếu chéo với <strong>${r.comparedFilesCount || 0} chứng từ gốc</strong> •
+              Tổng thuế NK: <strong>${formatVnd(totImp)}</strong> • Tổng thuế GTGT: <strong>${formatVnd(totVat)}</strong> •
+              Tỷ giá: <strong>${tk.exchangeRate ? Number(tk.exchangeRate).toLocaleString('vi-VN') + ' VND/USD' : '—'}</strong> • Lúc ${esc(r.checkedAt || '')}
+            </div>
+          </div>
+          <button type="button" onclick="copyDraftTkCorrections()" class="px-3.5 py-2 rounded-lg bg-[#881347] hover:bg-[#6B0F38] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Copy tin nhắn tổng hợp gửi ${esc(broker.name)}</span>
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-extrabold text-[#881347] uppercase text-[11px]">
+            1. Bảng đối chiếu thuế &amp; trị giá tính thuế ${tk.exchangeRate ? `(Tỷ giá ${Number(tk.exchangeRate).toLocaleString('vi-VN')} VND/USD)` : ''}
+          </div>
+          <div class="overflow-x-auto border border-pink-200 rounded-lg">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-[#FDF2F8] text-[#881347] text-[10px] uppercase">
+                <tr>
+                  <th class="py-2 px-2">STT</th>
+                  <th class="py-2 px-2">Mặt hàng</th>
+                  <th class="py-2 px-2">HS Tờ khai</th>
+                  <th class="py-2 px-2">HS Form E &amp; PKL</th>
+                  <th class="py-2 px-2 text-right">SL</th>
+                  <th class="py-2 px-2 text-right">Đơn giá (USD)</th>
+                  <th class="py-2 px-2 text-right">Trị giá tính thuế (VND)</th>
+                  <th class="py-2 px-2 text-center">Thuế NK</th>
+                  <th class="py-2 px-2 text-center">Thuế VAT</th>
+                  <th class="py-2 px-2 text-right">Tiền VAT (VND)</th>
+                </tr>
+              </thead>
+              <tbody>${itemTableRows || '<tr><td colspan="10" class="p-3 text-center text-slate-500">Không đọc thấy dòng hàng chi tiết trên file TK Nháp.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-extrabold text-red-800 uppercase text-[11px]">
+            2. Những điểm BẮT BUỘC kiểm tra &amp; sửa trước khi truyền tờ khai (Báo ${esc(broker.name)})
+          </div>
+          ${mandatoryHtml}
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-extrabold text-amber-800 uppercase text-[11px]">
+            3. Lưu ý nhỏ khi đối chiếu hồ sơ (không cần sửa TK nhưng cần biết để giải trình nếu Hải quan hỏi)
+          </div>
+          ${minorNotesHtml}
+        </div>
+      `;
+      refreshIcons();
     }
 
     function renderUploadedDocs() {
@@ -3064,6 +3958,7 @@ Aurora Memory:\n${memoryContext}`;
     function renderCrossCheckAndTariff() {
       const job = getActiveJob();
       if (!job) return;
+      renderDraftTkAuditPanel();
 
       // 1. AI Memory Matches
       const memBox = document.getElementById('memorySuggestionsBox');
@@ -3984,6 +4879,7 @@ function getSingleDbFile(sysFolder) {
 
 function classifyDocNameServer(name) {
   const s = String(name || "").toLowerCase();
+  if (s.indexOf("tk nhap") >= 0 || s.indexOf("tk_nhap") >= 0 || s.indexOf("tknhap") >= 0 || s.indexOf("tokhai") >= 0 || s.indexOf("to khai") >= 0 || s.indexOf("ecus") >= 0 || s.indexOf("declaration") >= 0) return "Tờ khai nháp (TK Nháp)";
   if (s.indexOf("sc") >= 0 || s.indexOf("po") >= 0 || s.indexOf("contract") >= 0) return "SC / PO";
   if (s.indexOf("inv") >= 0) return "Invoice";
   if (s.indexOf("pkl") >= 0 || s.indexOf("pack") >= 0) return "Packing List (PKL)";
@@ -4137,9 +5033,11 @@ function attachDriveFilesToJobs(root, jobs) {
       const furl = df.getUrl();
       if (byName[key] !== undefined) {
         existingFiles[byName[key]].driveUrl = furl;
+        existingFiles[byName[key]].driveFileId = df.getId();
       } else {
         existingFiles.push({
           id: "drv_" + df.getId(),
+          driveFileId: df.getId(),
           name: fname,
           type: classifyDocNameServer(fname),
           mime: df.getMimeType() || "application/pdf",
@@ -4155,7 +5053,27 @@ function attachDriveFilesToJobs(root, jobs) {
   });
 }
 
-function doGet() {
+function doGet(e) {
+  // Hỗ trợ web tải nội dung file (PDF/Ảnh/Excel) trực tiếp từ Drive về cho AI Gemini đọc
+  if (e && e.parameter && e.parameter.action === "getFile" && e.parameter.fileId) {
+    try {
+      const f = DriveApp.getFileById(e.parameter.fileId);
+      if (f.getSize() > 15 * 1024 * 1024) {
+        return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "File lớn hơn 15MB" })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const blob = f.getBlob();
+      const out = {
+        ok: true,
+        id: f.getId(),
+        name: f.getName(),
+        mime: f.getMimeType() || blob.getContentType() || "application/octet-stream",
+        b64: Utilities.base64Encode(blob.getBytes())
+      };
+      return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+    } catch (err) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
+    }
+  }
   const root = getCompanyRoot();
   const sysFolder = getOrCreateFolder(root, SYSTEM_BACKUP_FOLDER);
   const dbFile = getSingleDbFile(sysFolder);
@@ -4376,7 +5294,10 @@ function doPost(e) {
         window.__cloudReady = true;
         saveAll(!needCloudUpgrade);
         renderQuickLoginAccounts();
-        if (state.currentUser) renderAll();
+        if (state.currentUser) {
+          renderAll();
+          setTimeout(() => autoReadUnreadDocsForActiveJob(), 600);
+        }
         setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
         if (stEl) stEl.textContent = '✓ Đã đồng bộ Cloud';
       } catch (e) {
@@ -4402,7 +5323,10 @@ function doPost(e) {
             applyCloudPayloadMerged(data);
             saveAll(true);
             renderQuickLoginAccounts();
-            if (state.currentUser) renderAll();
+            if (state.currentUser) {
+              renderAll();
+              setTimeout(() => autoReadUnreadDocsForActiveJob(), 800);
+            }
           }
           setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
         } catch (e) {}
@@ -4424,6 +5348,7 @@ function doPost(e) {
         window.__cloudReady = true;
         saveAll(true);
         renderAll();
+        setTimeout(() => autoReadUnreadDocsForActiveJob(), 500);
         showToast('Đã đồng bộ dữ liệu mới nhất từ Google Drive tổng của công ty!', 'success');
       } catch (err) {
         showToast('Không tải được dữ liệu từ Drive tổng. Kiểm tra lại quyền "Anyone" khi Deploy Apps Script.', 'error');
