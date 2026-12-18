@@ -1333,6 +1333,7 @@
       CUSTOM_REGS: 'aurora_v1_custom_regs',
       DRIVE_URL: 'aurora_v1_drive_url',
       DRIVE_AUTO: 'aurora_v1_drive_auto',
+      DELETED_JOBS: 'aurora_v1_deleted_jobs',
     };
 
     const DEFAULT_REGIMES = [
@@ -1489,14 +1490,119 @@
       jobsViewMode: 'folder',  // 'folder' | 'table'
       expandedFolders: {},
       expandedJobDocs: {},
+      deletedJobIds: [],
     };
 
-    function scheduleCloudPush() {
+    window.__cloudReady = false;
+
+    function scoreJobRichness(j) {
+      if (!j || typeof j !== 'object') return 0;
+      const filesCount = Array.isArray(j.files) ? j.files.length : 0;
+      const md = j.masterData || {};
+      let mdFilled = 0;
+      ['blNo', 'vessel', 'contNo', 'sealNo', 'etd', 'eta', 'revisedEta', 'shipper', 'seller', 'hsCode'].forEach((k) => {
+        if (String(md[k] || '').trim()) mdFilled++;
+      });
+      ['qtySc', 'qtyInv', 'qtyPkl', 'qtyBl', 'gwPkl', 'gwBl', 'gwEdo', 'netWeight', 'valSc', 'valInv'].forEach((k) => {
+        if (Number(md[k]) > 0) mdFilled++;
+      });
+      const stepsDone = Object.values(j.stepsDone || {}).filter(Boolean).length;
+      const logsCount = Array.isArray(j.logs) ? j.logs.length : 0;
+      const invBonus = String(j.invNo || '').trim().length;
+      return filesCount * 20 + mdFilled * 5 + stepsDone * 3 + logsCount + invBonus;
+    }
+
+    function mergeJobRecords(localJob, cloudJob) {
+      if (!localJob) return cloudJob;
+      if (!cloudJob) return localJob;
+      const localTs = Number(localJob.updatedAt || 0);
+      const cloudTs = Number(cloudJob.updatedAt || 0);
+      let winner, other;
+      if (localTs !== cloudTs) {
+        winner = localTs > cloudTs ? localJob : cloudJob;
+        other = localTs > cloudTs ? cloudJob : localJob;
+      } else {
+        const localScore = scoreJobRichness(localJob);
+        const cloudScore = scoreJobRichness(cloudJob);
+        winner = localScore >= cloudScore ? localJob : cloudJob;
+        other = localScore >= cloudScore ? cloudJob : localJob;
+      }
+
+      const removedSet = new Set(
+        [...(winner.removedFileNames || []), ...(localTs === cloudTs ? (other.removedFileNames || []) : [])]
+          .map((n) => String(n || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      // Union files by lowercase filename so an older device never wipes uploaded files
+      const fileMap = new Map();
+      const ingestFile = (f) => {
+        if (!f || !f.name) return;
+        const key = String(f.name).trim().toLowerCase();
+        if (removedSet.has(key)) return;
+        const prev = fileMap.get(key);
+        if (!prev) {
+          fileMap.set(key, { ...f });
+        } else {
+          fileMap.set(key, {
+            ...prev,
+            ...f,
+            _b64: prev._b64 || f._b64,
+            _syncedDrive: Boolean(prev._syncedDrive || f._syncedDrive || prev.driveUrl || f.driveUrl),
+            _aiRead: Boolean(prev._aiRead || f._aiRead),
+            driveUrl: f.driveUrl || prev.driveUrl || '',
+          });
+        }
+      };
+      (other.files || []).forEach(ingestFile);
+      (winner.files || []).forEach(ingestFile);
+
+      // Preserve non-empty masterData fields if timestamps are tied (legacy records without updatedAt)
+      const mergedMd = { ...(winner.masterData || {}) };
+      if (localTs === cloudTs && other.masterData) {
+        Object.keys(other.masterData).forEach((k) => {
+          const cur = mergedMd[k];
+          const alt = other.masterData[k];
+          const isEmpty = cur === '' || cur === 0 || cur === null || cur === undefined;
+          const hasAlt = alt !== '' && alt !== 0 && alt !== null && alt !== undefined;
+          if (isEmpty && hasAlt) mergedMd[k] = alt;
+        });
+      }
+
+      return {
+        ...winner,
+        masterData: mergedMd,
+        files: Array.from(fileMap.values()),
+        removedFileNames: Array.from(removedSet),
+        updatedAt: Math.max(localTs, cloudTs),
+      };
+    }
+
+    function mergeCloudJobs(localJobs, cloudJobs, deletedIds = []) {
+      const delSet = new Set((deletedIds || []).map(String));
+      const map = new Map();
+      (Array.isArray(cloudJobs) ? cloudJobs : []).forEach((j) => {
+        if (!j || !j.id || delSet.has(String(j.id))) return;
+        map.set(j.id, j);
+      });
+      (Array.isArray(localJobs) ? localJobs : []).forEach((j) => {
+        if (!j || !j.id || delSet.has(String(j.id))) return;
+        if (map.has(j.id)) {
+          map.set(j.id, mergeJobRecords(j, map.get(j.id)));
+        } else {
+          map.set(j.id, j);
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function scheduleCloudPush(delayMs = 1800) {
       if (!state.driveWebhookUrl || !state.driveAutoSync) return;
       state.lastLocalMutationAt = Date.now();
+      if (!window.__cloudReady) return; // Chờ kéo dữ liệu mới nhất từ Drive xong mới đẩy để tránh đè dữ liệu cũ
       setCloudPill('Đang đồng bộ...', false);
       clearTimeout(window.__auroraDriveTimer);
-      window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), 2200);
+      window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), delayMs);
     }
 
     function setCloudPill(text, ok = true) {
@@ -1512,13 +1618,26 @@
       txt.textContent = text;
     }
 
+    function sanitizeJobFilesForStorage(files) {
+      return (files || []).map((f) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type,
+        mime: f.mime,
+        size: f.size,
+        driveUrl: f.driveUrl || '',
+        _aiRead: Boolean(f._aiRead),
+      }));
+    }
+
     function saveAll(skipCloud = false) {
       try {
         const cleanJobs = state.jobs.map((j) => ({
           ...j,
-          files: (j.files || []).map((f) => ({ id: f.id, name: f.name, type: f.type, mime: f.mime, size: f.size })),
+          files: sanitizeJobFilesForStorage(j.files),
         }));
         localStorage.setItem(KEYS.JOBS, JSON.stringify(cleanJobs));
+        localStorage.setItem(KEYS.DELETED_JOBS, JSON.stringify(state.deletedJobIds || []));
         localStorage.setItem(KEYS.TEAM, JSON.stringify(state.team));
         localStorage.setItem(KEYS.TARIFF, JSON.stringify(state.customTariff));
         localStorage.setItem(KEYS.MEMORY, JSON.stringify(state.memory));
@@ -1541,6 +1660,8 @@
         if (t) { const p = JSON.parse(t); if (Array.isArray(p) && p.length) state.team = normalizeTeamAndMigrate(p).team; }
         const j = localStorage.getItem(KEYS.JOBS);
         if (j) { const p = JSON.parse(j); if (Array.isArray(p)) state.jobs = p; }
+        const dj = localStorage.getItem(KEYS.DELETED_JOBS);
+        if (dj) { const p = JSON.parse(dj); if (Array.isArray(p)) state.deletedJobIds = p; }
         const tf = localStorage.getItem(KEYS.TARIFF);
         if (tf) { const p = JSON.parse(tf); if (Array.isArray(p)) state.customTariff = p.filter((x) => !x.builtIn); }
         rebuildCombinedTariff();
@@ -2452,6 +2573,8 @@ Aurora Memory:\n${memoryContext}`;
       const idx = state.jobs.findIndex((j) => j.id === id);
       if (idx === -1) return;
       const removed = state.jobs.splice(idx, 1)[0];
+      if (!Array.isArray(state.deletedJobIds)) state.deletedJobIds = [];
+      if (!state.deletedJobIds.includes(id)) state.deletedJobIds.push(id);
       if (state.activeJobId === id) state.activeJobId = state.jobs.length ? state.jobs[0].id : null;
       saveAll();
       renderAll();
@@ -2531,6 +2654,10 @@ Aurora Memory:\n${memoryContext}`;
       if (!job) return;
       const newDocs = await Promise.all(fileList.map(readFileAsBase64));
       newDocs.forEach((item) => {
+        if (Array.isArray(job.removedFileNames) && item.name) {
+          const lower = item.name.trim().toLowerCase();
+          job.removedFileNames = job.removedFileNames.filter((n) => n !== lower);
+        }
         job.files.push(item);
         if (item.type === 'Invoice') job.gate10Docs.inv = true;
         if (item.type === 'Packing List (PKL)') job.gate10Docs.pkl = true;
@@ -2591,23 +2718,32 @@ Aurora Memory:\n${memoryContext}`;
       }
     }
 
-    function saveJobsWithoutBinaries() {
+    function saveJobsWithoutBinaries(touchedJob = null) {
+      const target = touchedJob || getActiveJob();
+      if (target) target.updatedAt = Date.now();
       const cleanJobs = state.jobs.map((j) => ({
         ...j,
-        files: (j.files || []).map((f) => ({ id: f.id, name: f.name, type: f.type, mime: f.mime, size: f.size })),
+        files: sanitizeJobFilesForStorage(j.files),
       }));
-      try { localStorage.setItem(KEYS.JOBS, JSON.stringify(cleanJobs)); } catch (e) {}
-      if (state.driveAutoSync && state.driveWebhookUrl) {
-        clearTimeout(window.__auroraDriveTimer);
-        window.__auroraDriveTimer = setTimeout(() => pushToCompanyDrive(true), 1200);
-      }
+      try {
+        localStorage.setItem(KEYS.JOBS, JSON.stringify(cleanJobs));
+        localStorage.setItem(KEYS.DELETED_JOBS, JSON.stringify(state.deletedJobIds || []));
+      } catch (e) {}
+      const hasPendingUploads = state.jobs.some((j) => (j.files || []).some((f) => f._b64 && !f._syncedDrive));
+      scheduleCloudPush(hasPendingUploads ? 900 : 1500);
     }
 
     function removeDoc(docId) {
       const job = getActiveJob();
       if (!job) return;
-      job.files = job.files.filter((f) => f.id !== docId);
-      saveJobsWithoutBinaries();
+      const target = (job.files || []).find((f) => f.id === docId);
+      if (target && target.name) {
+        if (!Array.isArray(job.removedFileNames)) job.removedFileNames = [];
+        const lower = target.name.trim().toLowerCase();
+        if (!job.removedFileNames.includes(lower)) job.removedFileNames.push(lower);
+      }
+      job.files = (job.files || []).filter((f) => f.id !== docId);
+      saveJobsWithoutBinaries(job);
       renderUploadedDocs();
     }
 
@@ -2786,11 +2922,15 @@ Aurora Memory:\n${memoryContext}`;
       }
       el.innerHTML = job.files.map((f) => `
         <div class="p-2.5 rounded-lg border border-pink-200 bg-white flex items-center justify-between gap-2">
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <div class="text-xs font-bold text-slate-900 truncate">${esc(f.name)}</div>
-            <div class="text-[11px] text-[#DB2777] font-semibold">${esc(f.type)} • ${esc(f.size)} ${f._aiRead ? '<span class="ml-1 text-emerald-600 font-bold">✓ AI đã lọc</span>' : ''}</div>
+            <div class="text-[11px] text-[#DB2777] font-semibold flex flex-wrap items-center gap-1.5">
+              <span>${esc(f.type)} • ${esc(f.size)}</span>
+              ${f._aiRead ? '<span class="text-emerald-600 font-bold">✓ AI đã lọc</span>' : ''}
+              ${f.driveUrl ? `<a href="${esc(f.driveUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-bold">Mở Drive ↗</a>` : ''}
+            </div>
           </div>
-          <button type="button" onclick="removeDoc('${f.id}')" class="text-slate-400 hover:text-red-500 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          <button type="button" onclick="removeDoc('${f.id}')" class="text-slate-400 hover:text-red-500 p-1 shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       `).join('');
       refreshIcons();
@@ -3817,6 +3957,7 @@ Aurora Memory:\n${memoryContext}`;
     }
 
     const APPS_SCRIPT_TEMPLATE = `// Thư mục Google Drive tổng của công ty (AURORA INTERNSHIP 2026)
+// Phiên bản v2: Chống ghi đè dữ liệu cũ giữa nhiều thiết bị + Tự nhận diện file PDF thật từ thư mục Drive
 const COMPANY_ROOT_FOLDER_ID = "1frXjdrltdEy-rHJpLWymLIvMjrSySgAt";
 const SYSTEM_BACKUP_FOLDER = "_AURORA_SYSTEM_BACKUP";
 const DB_FILE_NAME = "aurora_erp_database.json";
@@ -3836,43 +3977,271 @@ function getSingleDbFile(sysFolder) {
   while (it.hasNext()) {
     const f = it.next();
     if (!primary) primary = f;
-    else f.setTrashed(true); // Tự động dọn nếu lỡ có bản trùng, chỉ giữ đúng 1 file duy nhất
+    else f.setTrashed(true); // Chỉ giữ đúng 1 file duy nhất trong _AURORA_SYSTEM_BACKUP
   }
   return primary;
+}
+
+function classifyDocNameServer(name) {
+  const s = String(name || "").toLowerCase();
+  if (s.indexOf("sc") >= 0 || s.indexOf("po") >= 0 || s.indexOf("contract") >= 0) return "SC / PO";
+  if (s.indexOf("inv") >= 0) return "Invoice";
+  if (s.indexOf("pkl") >= 0 || s.indexOf("pack") >= 0) return "Packing List (PKL)";
+  if (s.indexOf("edo") >= 0) return "EDO";
+  if (s.indexOf("bl") >= 0 || s.indexOf("b_l") >= 0 || s.indexOf("bill") >= 0) return "B/L gốc";
+  if (s.indexOf("co") >= 0 || s.indexOf("fe") >= 0) return "C/O Form E";
+  if (s.indexOf("an") >= 0 || s.indexOf("arrival") >= 0 || s.indexOf("galwag") >= 0) return "Arrival Notice (AN)";
+  if (s.indexOf("lcc") >= 0) return "Hóa đơn LCC";
+  return "Chứng từ khác";
+}
+
+function formatBytesServer(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(2) + " MB";
+}
+
+function scoreJobServer(j) {
+  if (!j || typeof j !== "object") return 0;
+  const filesCount = Array.isArray(j.files) ? j.files.length : 0;
+  const md = j.masterData || {};
+  let mdFilled = 0;
+  ["blNo", "vessel", "contNo", "sealNo", "etd", "eta", "revisedEta", "shipper", "seller", "hsCode"].forEach(function(k) {
+    if (String(md[k] || "").trim()) mdFilled++;
+  });
+  ["qtySc", "qtyInv", "qtyPkl", "qtyBl", "gwPkl", "gwBl", "gwEdo", "netWeight", "valSc", "valInv"].forEach(function(k) {
+    if (Number(md[k]) > 0) mdFilled++;
+  });
+  const steps = j.stepsDone || {};
+  let stepsDone = 0;
+  Object.keys(steps).forEach(function(k) {
+    if (steps[k]) stepsDone++;
+  });
+  const logsCount = Array.isArray(j.logs) ? j.logs.length : 0;
+  const invBonus = String(j.invNo || "").trim().length;
+  return filesCount * 20 + mdFilled * 5 + stepsDone * 3 + logsCount + invBonus;
+}
+
+function mergeJobServer(incJob, curJob) {
+  if (!curJob) return incJob;
+  if (!incJob) return curJob;
+  const incTs = Number(incJob.updatedAt || 0);
+  const curTs = Number(curJob.updatedAt || 0);
+  let winner, other;
+  if (incTs !== curTs) {
+    winner = incTs > curTs ? incJob : curJob;
+    other = incTs > curTs ? curJob : incJob;
+  } else {
+    const incScore = scoreJobServer(incJob);
+    const curScore = scoreJobServer(curJob);
+    winner = incScore >= curScore ? incJob : curJob;
+    other = incScore >= curScore ? curJob : incJob;
+  }
+
+  const removedMap = {};
+  (winner.removedFileNames || []).forEach(function(n) { removedMap[String(n || "").trim().toLowerCase()] = true; });
+  if (incTs === curTs) {
+    (other.removedFileNames || []).forEach(function(n) { removedMap[String(n || "").trim().toLowerCase()] = true; });
+  }
+
+  const fileMap = {};
+  const fileOrder = [];
+  function addFile(f) {
+    if (!f || !f.name) return;
+    const key = String(f.name).trim().toLowerCase();
+    if (removedMap[key]) return;
+    if (!fileMap[key]) {
+      fileMap[key] = Object.assign({}, f);
+      fileOrder.push(key);
+    } else {
+      fileMap[key] = Object.assign({}, fileMap[key], f, {
+        driveUrl: f.driveUrl || fileMap[key].driveUrl || "",
+        _aiRead: Boolean(f._aiRead || fileMap[key]._aiRead)
+      });
+    }
+  }
+  (other.files || []).forEach(addFile);
+  (winner.files || []).forEach(addFile);
+
+  const mergedMd = Object.assign({}, winner.masterData || {});
+  if (incTs === curTs && other.masterData) {
+    Object.keys(other.masterData).forEach(function(k) {
+      const curVal = mergedMd[k];
+      const altVal = other.masterData[k];
+      if ((curVal === "" || curVal === 0 || curVal === null || curVal === undefined) &&
+          (altVal !== "" && altVal !== 0 && altVal !== null && altVal !== undefined)) {
+        mergedMd[k] = altVal;
+      }
+    });
+  }
+
+  const out = Object.assign({}, winner);
+  out.masterData = mergedMd;
+  out.files = fileOrder.map(function(k) { return fileMap[k]; });
+  out.removedFileNames = Object.keys(removedMap);
+  out.updatedAt = Math.max(incTs, curTs);
+  return out;
+}
+
+function attachDriveFilesToJobs(root, jobs) {
+  if (!Array.isArray(jobs) || !jobs.length) return jobs;
+  const monthCache = {};
+  const mIt = root.getFolders();
+  while (mIt.hasNext()) {
+    const mf = mIt.next();
+    const mName = mf.getName();
+    if (mName.indexOf("Aurora Tháng") === 0) monthCache[mName] = mf;
+  }
+
+  return jobs.map(function(job) {
+    const ym = String(job.shipMonth || "").split("-");
+    const monthLabel = ym.length === 2 ? ("Aurora Tháng " + ym[1] + "/" + ym[0]) : "";
+    const monthFolder = monthCache[monthLabel];
+    if (!monthFolder) return job;
+
+    const cust = String(job.customer || "").trim();
+    const inv = String(job.invNo || "").trim();
+    const expected = inv && cust.toLowerCase().indexOf(inv.toLowerCase()) < 0 ? (cust + "-" + inv) : cust;
+    const expLow = expected.toLowerCase();
+    const custLow = cust.toLowerCase();
+
+    let matchedFolder = null;
+    const subIt = monthFolder.getFolders();
+    while (subIt.hasNext()) {
+      const sf = subIt.next();
+      const sLow = sf.getName().trim().toLowerCase();
+      if (sLow === expLow) { matchedFolder = sf; break; }
+      if (!matchedFolder && expLow && (sLow.indexOf(expLow) === 0 || expLow.indexOf(sLow) === 0)) {
+        matchedFolder = sf;
+      } else if (!matchedFolder && custLow && sLow.indexOf(custLow + "-") === 0) {
+        matchedFolder = sf;
+      }
+    }
+    if (!matchedFolder) return job;
+
+    const removedMap = {};
+    (job.removedFileNames || []).forEach(function(n) { removedMap[String(n || "").trim().toLowerCase()] = true; });
+    const existingFiles = Array.isArray(job.files) ? job.files.slice() : [];
+    const byName = {};
+    existingFiles.forEach(function(f, idx) {
+      if (f && f.name) byName[String(f.name).trim().toLowerCase()] = idx;
+    });
+
+    const fIt = matchedFolder.getFiles();
+    while (fIt.hasNext()) {
+      const df = fIt.next();
+      const fname = df.getName();
+      const key = fname.trim().toLowerCase();
+      if (removedMap[key]) continue;
+      const furl = df.getUrl();
+      if (byName[key] !== undefined) {
+        existingFiles[byName[key]].driveUrl = furl;
+      } else {
+        existingFiles.push({
+          id: "drv_" + df.getId(),
+          name: fname,
+          type: classifyDocNameServer(fname),
+          mime: df.getMimeType() || "application/pdf",
+          size: formatBytesServer(df.getSize()),
+          driveUrl: furl,
+          _aiRead: false
+        });
+      }
+    }
+    const copy = Object.assign({}, job);
+    copy.files = existingFiles;
+    return copy;
+  });
 }
 
 function doGet() {
   const root = getCompanyRoot();
   const sysFolder = getOrCreateFolder(root, SYSTEM_BACKUP_FOLDER);
   const dbFile = getSingleDbFile(sysFolder);
-  const text = dbFile ? dbFile.getBlob().getDataAsString() : "{}";
-  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+  let db = {};
+  if (dbFile) {
+    try { db = JSON.parse(dbFile.getBlob().getDataAsString() || "{}"); } catch (e) { db = {}; }
+  }
+  if (Array.isArray(db.jobs)) {
+    try { db.jobs = attachDriveFilesToJobs(root, db.jobs); } catch (e) {}
+  }
+  return ContentService.createTextOutput(JSON.stringify(db)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
-  const payload = JSON.parse(e.postData.contents);
+  const payload = JSON.parse(e.postData.contents || "{}");
   const root = getCompanyRoot();
   const sysFolder = getOrCreateFolder(root, SYSTEM_BACKUP_FOLDER);
+  const existingFile = getSingleDbFile(sysFolder);
 
-  // 1. Lưu & ghi đè vào DUY NHẤT 1 file trong 1 folder _AURORA_SYSTEM_BACKUP
-  const dbText = JSON.stringify(payload.database || {}, null, 2);
-  const existing = getSingleDbFile(sysFolder);
-  if (existing) { existing.setContent(dbText); }
-  else { sysFolder.createFile(DB_FILE_NAME, dbText, MimeType.PLAIN_TEXT); }
+  let currentDb = {};
+  if (existingFile) {
+    try { currentDb = JSON.parse(existingFile.getBlob().getDataAsString() || "{}"); } catch (err) { currentDb = {}; }
+  }
 
-  // 2. Tự tạo "Aurora Tháng MM/YYYY" -> "Mặt hàng-Số INV" & lưu file chứng từ (không tạo trùng file cũ)
+  const incomingDb = payload.database || {};
+  const delMap = {};
+  (currentDb.deletedJobIds || []).forEach(function(id) { delMap[String(id)] = true; });
+  (incomingDb.deletedJobIds || []).forEach(function(id) { delMap[String(id)] = true; });
+
+  // 1. Gộp thông minh từng lô hàng (bản mới hơn / đầy đủ hơn luôn thắng, cấm máy cũ ghi đè mất file)
+  const mergedMap = {};
+  const mergedOrder = [];
+  (currentDb.jobs || []).forEach(function(j) {
+    if (!j || !j.id || delMap[String(j.id)]) return;
+    mergedMap[j.id] = j;
+    mergedOrder.push(j.id);
+  });
+  (incomingDb.jobs || []).forEach(function(j) {
+    if (!j || !j.id || delMap[String(j.id)]) return;
+    if (mergedMap[j.id]) {
+      mergedMap[j.id] = mergeJobServer(j, mergedMap[j.id]);
+    } else {
+      mergedMap[j.id] = j;
+      mergedOrder.push(j.id);
+    }
+  });
+  const mergedJobs = mergedOrder.map(function(id) { return mergedMap[id]; });
+
+  // 2. Tự tạo "Aurora Tháng MM/YYYY" -> "Mặt hàng-Số INV" & lưu file chứng từ (gắn luôn link Drive vào DB)
+  const uploadedUrls = {};
   (payload.uploads || []).forEach(function(item) {
     const monthFolder = getOrCreateFolder(root, item.monthLabel || "Aurora Tháng Khác");
     const jobFolder = getOrCreateFolder(monthFolder, item.folderName || "Lo-hang");
     if (item.fileName && item.b64) {
       const dup = jobFolder.getFilesByName(item.fileName);
-      if (!dup.hasNext()) {
+      let savedFile;
+      if (dup.hasNext()) {
+        savedFile = dup.next();
+      } else {
         const bytes = Utilities.base64Decode(item.b64);
         const blob = Utilities.newBlob(bytes, item.mime || "application/octet-stream", item.fileName);
-        jobFolder.createFile(blob);
+        savedFile = jobFolder.createFile(blob);
       }
+      uploadedUrls[String(item.fileName).trim().toLowerCase()] = savedFile.getUrl();
     }
   });
+
+  mergedJobs.forEach(function(j) {
+    (j.files || []).forEach(function(f) {
+      const k = String(f.name || "").trim().toLowerCase();
+      if (uploadedUrls[k]) f.driveUrl = uploadedUrls[k];
+    });
+  });
+
+  const finalDb = Object.assign({}, currentDb, incomingDb, {
+    jobs: mergedJobs,
+    deletedJobIds: Object.keys(delMap),
+    team: (Array.isArray(incomingDb.team) && incomingDb.team.length) ? incomingDb.team : (currentDb.team || []),
+    geminiApiKey: incomingDb.geminiApiKey || currentDb.geminiApiKey || "",
+    lastSavedAt: new Date().toISOString()
+  });
+
+  // 3. Lưu vào DUY NHẤT 1 file trong 1 folder _AURORA_SYSTEM_BACKUP
+  const dbText = JSON.stringify(finalDb, null, 2);
+  if (existingFile) { existingFile.setContent(dbText); }
+  else { sysFolder.createFile(DB_FILE_NAME, dbText, MimeType.PLAIN_TEXT); }
 
   return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
 }`;
@@ -3897,9 +4266,10 @@ function doPost(e) {
         }
         return;
       }
+      if (silent && !window.__cloudReady) return;
       const cleanJobs = state.jobs.map((j) => ({
         ...j,
-        files: (j.files || []).map((f) => ({ id: f.id, name: f.name, type: f.type, mime: f.mime, size: f.size })),
+        files: sanitizeJobFilesForStorage(j.files),
       }));
       const uploads = [];
       state.jobs.forEach((j) => {
@@ -3916,7 +4286,16 @@ function doPost(e) {
       });
 
       const body = {
-        database: { jobs: cleanJobs, customTariff: state.customTariff, memory: state.memory, team: state.team, customCategories: state.customCategories, customRegimes: state.customRegimes, geminiApiKey: state.geminiApiKey || '' },
+        database: {
+          jobs: cleanJobs,
+          deletedJobIds: state.deletedJobIds || [],
+          customTariff: state.customTariff,
+          memory: state.memory,
+          team: state.team,
+          customCategories: state.customCategories,
+          customRegimes: state.customRegimes,
+          geminiApiKey: state.geminiApiKey || '',
+        },
         uploads,
       };
       const nextPushHash = JSON.stringify(body);
@@ -3951,6 +4330,27 @@ function doPost(e) {
       copyTextValue(shareUrl, 'Đã sao chép Link đồng bộ cho Team! Gửi link này qua Zalo cho cả 4 máy/điện thoại mở là tự có đủ tài khoản & lô hàng.');
     }
 
+    function applyCloudPayloadMerged(data) {
+      let needCloudUpgrade = false;
+      if (Array.isArray(data.team) && data.team.length) {
+        const norm = normalizeTeamAndMigrate(data.team);
+        state.team = norm.team;
+        needCloudUpgrade = norm.migrated;
+      }
+      const mergedDeleted = Array.from(new Set([...(state.deletedJobIds || []), ...(Array.isArray(data.deletedJobIds) ? data.deletedJobIds : [])]));
+      state.deletedJobIds = mergedDeleted;
+      if (Array.isArray(data.jobs)) {
+        state.jobs = mergeCloudJobs(state.jobs, data.jobs, mergedDeleted);
+      }
+      if (Array.isArray(data.customTariff)) { state.customTariff = data.customTariff; rebuildCombinedTariff(); }
+      if (Array.isArray(data.memory)) state.memory = data.memory;
+      if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
+      if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
+      if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
+      if (state.jobs.length && !state.jobs.some((j) => j.id === state.activeJobId)) state.activeJobId = state.jobs[0].id;
+      return needCloudUpgrade;
+    }
+
     async function autoBootstrapFromDrive() {
       try {
         const params = new URLSearchParams(window.location.search);
@@ -3958,35 +4358,29 @@ function doPost(e) {
         if (driveFromUrl && driveFromUrl.startsWith('https://script.google.com/')) {
           state.driveWebhookUrl = driveFromUrl.trim();
           state.driveAutoSync = true;
-          saveAll();
+          saveAll(true); // Chỉ lưu local, KHÔNG đẩy dữ liệu cũ lên Drive trước khi kéo về!
         }
       } catch (e) {}
 
-      if (!state.driveWebhookUrl) return;
+      if (!state.driveWebhookUrl) {
+        window.__cloudReady = true;
+        return;
+      }
       const stEl = document.getElementById('loginDriveSyncStatus');
       if (stEl) stEl.textContent = 'Đang đồng bộ từ Drive...';
       try {
         const res = await fetchWithTimeout(state.driveWebhookUrl, {}, 12000);
         const data = await res.json();
-        let needCloudUpgrade = false;
-        if (Array.isArray(data.team) && data.team.length) {
-          const norm = normalizeTeamAndMigrate(data.team);
-          state.team = norm.team;
-          needCloudUpgrade = norm.migrated;
-        }
-        if (Array.isArray(data.jobs)) state.jobs = data.jobs;
-        if (Array.isArray(data.customTariff)) { state.customTariff = data.customTariff; rebuildCombinedTariff(); }
-        if (Array.isArray(data.memory)) state.memory = data.memory;
-        if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
-        if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
-        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
-        if (state.jobs.length && !state.activeJobId) state.activeJobId = state.jobs[0].id;
+        const needCloudUpgrade = applyCloudPayloadMerged(data);
+        window.__lastCloudHash = JSON.stringify({ j: data.jobs || [], t: data.team || [], m: data.memory || [] });
+        window.__cloudReady = true;
         saveAll(!needCloudUpgrade);
         renderQuickLoginAccounts();
         if (state.currentUser) renderAll();
         setCloudPill('Đã đồng bộ ' + nowStr().slice(0, 5), true);
         if (stEl) stEl.textContent = '✓ Đã đồng bộ Cloud';
       } catch (e) {
+        window.__cloudReady = true;
         if (stEl) stEl.textContent = '';
       }
     }
@@ -3994,34 +4388,18 @@ function doPost(e) {
     function startRealtimeCloudSyncLoop() {
       if (window.__auroraSyncInterval) clearInterval(window.__auroraSyncInterval);
       const silentPull = async () => {
-        if (!state.driveWebhookUrl || !state.driveAutoSync) return;
-        // Do not overwrite while user is typing in an input/textarea or right after a local save
+        if (!state.driveWebhookUrl || !state.driveAutoSync || !window.__cloudReady) return;
         const tag = document.activeElement?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (state.lastLocalMutationAt && Date.now() - state.lastLocalMutationAt < 5000) return;
+        // Chờ 12 giây sau lần thao tác/tải file gần nhất để đảm bảo push hoàn tất
+        if (state.lastLocalMutationAt && Date.now() - state.lastLocalMutationAt < 12000) return;
         try {
           const res = await fetchWithTimeout(state.driveWebhookUrl, {}, 10000);
           const data = await res.json();
-          let changed = false;
           const nextHash = JSON.stringify({ j: data.jobs || [], t: data.team || [], m: data.memory || [] });
           if (nextHash !== window.__lastCloudHash) {
             window.__lastCloudHash = nextHash;
-            changed = true;
-          }
-          if (changed) {
-            let needCloudUpgrade = false;
-        if (Array.isArray(data.team) && data.team.length) {
-          const norm = normalizeTeamAndMigrate(data.team);
-          state.team = norm.team;
-          needCloudUpgrade = norm.migrated;
-        }
-            if (Array.isArray(data.jobs)) state.jobs = data.jobs;
-            if (Array.isArray(data.customTariff)) { state.customTariff = data.customTariff; rebuildCombinedTariff(); }
-            if (Array.isArray(data.memory)) state.memory = data.memory;
-            if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
-            if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
-        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
-            if (state.jobs.length && !state.jobs.some((j) => j.id === state.activeJobId)) state.activeJobId = state.jobs[0].id;
+            applyCloudPayloadMerged(data);
             saveAll(true);
             renderQuickLoginAccounts();
             if (state.currentUser) renderAll();
@@ -4042,19 +4420,8 @@ function doPost(e) {
       try {
         const res = await fetch(state.driveWebhookUrl);
         const data = await res.json();
-        if (Array.isArray(data.jobs)) state.jobs = data.jobs;
-        if (Array.isArray(data.customTariff)) { state.customTariff = data.customTariff; rebuildCombinedTariff(); }
-        if (Array.isArray(data.memory)) state.memory = data.memory;
-        let needCloudUpgrade = false;
-        if (Array.isArray(data.team) && data.team.length) {
-          const norm = normalizeTeamAndMigrate(data.team);
-          state.team = norm.team;
-          needCloudUpgrade = norm.migrated;
-        }
-        if (data.customCategories && typeof data.customCategories === 'object') state.customCategories = data.customCategories;
-        if (Array.isArray(data.customRegimes)) state.customRegimes = data.customRegimes;
-        if (data.geminiApiKey && !state.geminiApiKey) state.geminiApiKey = data.geminiApiKey;
-        state.activeJobId = state.jobs.length ? state.jobs[0].id : null;
+        applyCloudPayloadMerged(data);
+        window.__cloudReady = true;
         saveAll(true);
         renderAll();
         showToast('Đã đồng bộ dữ liệu mới nhất từ Google Drive tổng của công ty!', 'success');
